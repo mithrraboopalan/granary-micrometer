@@ -20,22 +20,25 @@
     </section>
 
     <section class="controls" aria-label="Game controls">
-      <button id="btnStart" type="button" class="btn btn-primary">Start</button>
-      <button id="btnDialLeft" type="button" class="btn" aria-label="Turn dial left">Dial −</button>
-      <button id="btnPulse" type="button" class="btn btn-accent">Pulse</button>
-      <button id="btnDialRight" type="button" class="btn" aria-label="Turn dial right">Dial +</button>
+      <button id="btnDialLeft" type="button" class="btn" aria-label="Turn left dial">Left Dial</button>
+      <button id="btnDialRight" type="button" class="btn" aria-label="Turn right dial">Right Dial</button>
+      <button id="btnNextDial" type="button" class="btn">Next Dial</button>
+      <button id="btnRelease" type="button" class="btn btn-gold">Play</button>
+      <button id="btnPause" type="button" class="btn">Pause</button>
       <button id="btnMute" type="button" class="btn" aria-pressed="false">Sound: On</button>
-      <button id="btnReset" type="button" class="btn">Reset</button>
+      <button id="btnRestart" type="button" class="btn">Restart</button>
+      <button id="btnMenu" type="button" class="btn">Menu</button>
     </section>
 
     <section class="instructions" aria-label="How to play">
-      <h2>Instructions</h2>
-      <ul>
-        <li><strong>Turn the dial</strong> to align the amber micrometer reticle with each incoming golden grain pod before it reaches the inner ring.</li>
-        <li><strong>Controls:</strong> Drag on the canvas, scroll the mouse wheel, press <code>←</code> / <code>→</code> (or <code>A</code> / <code>D</code>), or hold the <code>Dial −</code> / <code>Dial +</code> buttons.</li>
-        <li><strong>Pulse</strong> (<code>Space</code>, <code>Enter</code>, or the <code>Pulse</code> button) when aligned to harvest and weigh the pod. Closer alignment earns a <em>Perfect</em> bonus and builds your combo.</li>
-        <li><strong>Watch out:</strong> Letting a grain pod hit the core or pulsing on a red chaff shard costs integrity (3 pips). Golden kernels restore momentum and give extra points.</li>
-      </ul>
+      <p class="hint-line">
+        Select a micrometer (tap it / <kbd>1</kbd>-<kbd>5</kbd> / <kbd>Up</kbd> <kbd>Down</kbd>),
+        turn it with <kbd>Left</kbd> <kbd>Right</kbd> or <kbd>A</kbd> <kbd>D</kbd>,
+        wheel or drag (<kbd>Shift</kbd>=Fine).
+        Calibrate every bridge, press <kbd>Space</kbd> to release the marble,
+        pass barriers only when the phase light matches, dodge the hoppers.
+        <kbd>P</kbd> Pause · <kbd>M</kbd> Sound · <kbd>R</kbd> Restart · <kbd>Esc</kbd> Menu
+      </p>
     </section>
   </main>
 

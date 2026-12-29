@@ -4,12 +4,14 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  const btnStart = document.getElementById("btnStart");
   const btnDialLeft = document.getElementById("btnDialLeft");
   const btnDialRight = document.getElementById("btnDialRight");
-  const btnPulse = document.getElementById("btnPulse");
+  const btnNextDial = document.getElementById("btnNextDial");
+  const btnRelease = document.getElementById("btnRelease");
+  const btnPause = document.getElementById("btnPause");
   const btnMute = document.getElementById("btnMute");
-  const btnReset = document.getElementById("btnReset");
+  const btnRestart = document.getElementById("btnRestart");
+  const btnMenu = document.getElementById("btnMenu");
 
   const W = canvas.width;   // 960
   const H = canvas.height;  // 540
@@ -144,16 +146,23 @@
   let time = 0;
 
   // Input flags
-  const keys = { left: false, right: false };
+  const keys = { left: false, right: false, shift: false };
   const btnHold = { left: false, right: false };
   let dragging = false;
   let dragLastAngle = 0;
+  let activeDial = 1; // 1..5 micrometer selection
 
   function updateStartLabel() {
-    if (mode === "playing") btnStart.textContent = "Pause";
-    else if (mode === "paused") btnStart.textContent = "Resume";
-    else if (mode === "gameover") btnStart.textContent = "Restart";
-    else btnStart.textContent = "Start";
+    if (mode === "title") {
+      btnRelease.textContent = "Play";
+      btnPause.textContent = "Pause";
+    } else if (mode === "paused") {
+      btnRelease.textContent = "Release marble";
+      btnPause.textContent = "Resume";
+    } else {
+      btnRelease.textContent = "Release marble";
+      btnPause.textContent = "Pause";
+    }
   }
 
   function resetState(startImmediately = false) {
@@ -325,12 +334,24 @@
   }
 
   // --- Controls ---
-  btnStart.addEventListener("click", startOrTogglePause);
-  btnReset.addEventListener("click", () => {
+  btnRelease.addEventListener("click", triggerPulse);
+  btnPause.addEventListener("click", () => {
+    if (mode === "playing" || mode === "paused") startOrTogglePause();
+  });
+  btnNextDial.addEventListener("click", () => {
+    ensureAudio();
+    activeDial = (activeDial % 5) + 1;
+    playTick();
+    addPopup(`DIAL ${activeDial}`, CX, CY - RING_R - 18, "#5ce1e6");
+  });
+  btnRestart.addEventListener("click", () => {
+    ensureAudio();
+    resetState(true);
+  });
+  btnMenu.addEventListener("click", () => {
     ensureAudio();
     resetState(false);
   });
-  btnPulse.addEventListener("click", triggerPulse);
 
   btnMute.addEventListener("click", () => {
     muted = !muted;
@@ -356,12 +377,24 @@
   bindHoldButton(btnDialRight, "right");
 
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Shift") keys.shift = true;
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
       keys.left = true;
       e.preventDefault();
     } else if (e.code === "ArrowRight" || e.code === "KeyD") {
       keys.right = true;
       e.preventDefault();
+    } else if (e.code === "ArrowUp") {
+      activeDial = activeDial === 1 ? 5 : activeDial - 1;
+      playTick();
+      e.preventDefault();
+    } else if (e.code === "ArrowDown") {
+      activeDial = (activeDial % 5) + 1;
+      playTick();
+      e.preventDefault();
+    } else if (/^Digit[1-5]$/.test(e.code)) {
+      activeDial = Number(e.code.slice(5));
+      playTick();
     } else if (e.code === "Space" || e.code === "Enter") {
       e.preventDefault();
       if (mode === "paused") {
@@ -374,10 +407,15 @@
       if (mode === "playing" || mode === "paused") startOrTogglePause();
     } else if (e.code === "KeyM") {
       btnMute.click();
+    } else if (e.code === "KeyR") {
+      resetState(true);
+    } else if (e.code === "Escape") {
+      resetState(false);
     }
   });
 
   window.addEventListener("keyup", (e) => {
+    if (e.key === "Shift") keys.shift = false;
     if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
     if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
   });
@@ -441,8 +479,8 @@
   function update(dt) {
     time += dt;
 
-    // Dial rotation
-    const turnSpeed = 2.85;
+    // Dial rotation (Shift = Fine)
+    const turnSpeed = keys.shift ? 0.95 : 2.85;
     if (keys.left || btnHold.left) dialTarget -= turnSpeed * dt;
     if (keys.right || btnHold.right) dialTarget += turnSpeed * dt;
 

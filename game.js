@@ -174,8 +174,9 @@
   let failReason = "";
   let dialRects = []; // hit-test rects for bottom dial panels
 
-  // Marble physics
+  // Marble physics & short fading trail
   const marble = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, rot: 0 };
+  let marbleTrail = [];
 
   // Input flags
   const keys = { left: false, right: false, shift: false };
@@ -207,6 +208,7 @@
     marble.vy = 0;
     marble.grounded = false;
     marble.rot = 0;
+    marbleTrail = [];
   }
 
   function loadLevel(index, nextState = "ready") {
@@ -498,6 +500,10 @@
     marble.y += marble.vy * dt;
     marble.grounded = false;
 
+    // Record short fading trail
+    marbleTrail.push({ x: marble.x, y: marble.y });
+    if (marbleTrail.length > 16) marbleTrail.shift();
+
     // Collide with solid platforms
     for (const p of activeLevel.platforms) {
       if (
@@ -665,13 +671,17 @@
   function drawWorld() {
     if (!activeLevel) return;
 
-    // Platforms
+    // Stepped steel platforms
     for (const p of activeLevel.platforms) {
-      ctx.fillStyle = "#2b2559";
-      ctx.strokeStyle = "rgba(196, 175, 255, 0.45)";
+      const steel = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      steel.addColorStop(0, "#94a3b8");
+      steel.addColorStop(0.28, "#475569");
+      steel.addColorStop(1, "#1e293b");
+      ctx.fillStyle = steel;
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.35)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(p.x, p.y, p.w, p.h, 5);
+      ctx.roundRect(p.x, p.y, p.w, p.h, 4);
       ctx.fill();
       ctx.stroke();
     }
@@ -769,38 +779,68 @@
       ctx.fill();
     }
 
-    // Exit portal
+    // Glowing green exit post
     const ex = activeLevel.exit;
-    ctx.strokeStyle = "#5ce1e6";
-    ctx.lineWidth = 3;
+    ctx.save();
+    // Vertical steel post
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(ex.x - 4, ex.y - 34, 8, 50);
+    ctx.strokeStyle = "rgba(134, 239, 172, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ex.x - 4, ex.y - 34, 8, 50);
+
+    // Glowing green beacon orb
+    ctx.fillStyle = "#22c55e";
+    ctx.shadowColor = "rgba(34, 197, 94, 0.95)";
+    ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, ex.r, 0, TAU);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(92, 225, 230, 0.2)";
+    ctx.arc(ex.x, ex.y - 38, 10, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = "#e5faff";
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#dcfce7";
+    ctx.beginPath();
+    ctx.arc(ex.x - 3, ex.y - 41, 3, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = "#86efac";
     ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("EXIT", ex.x, ex.y);
+    ctx.textBaseline = "bottom";
+    ctx.fillText("EXIT", ex.x, ex.y - 52);
+    ctx.restore();
 
-    // Marble
+    // Short fading trail behind the marble
+    for (let i = 0; i < marbleTrail.length; i++) {
+      const t = marbleTrail[i];
+      const alpha = ((i + 1) / marbleTrail.length) * 0.45;
+      const rad = MARBLE_R * (0.3 + 0.6 * ((i + 1) / marbleTrail.length));
+      ctx.fillStyle = `rgba(45, 212, 191, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, rad, 0, TAU);
+      ctx.fill();
+    }
+
+    // Glowing teal marble
     ctx.save();
     ctx.translate(marble.x, marble.y);
     ctx.rotate(marble.rot);
+    ctx.shadowColor = "rgba(45, 212, 191, 0.9)";
+    ctx.shadowBlur = 16;
     const mGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, MARBLE_R);
-    mGrad.addColorStop(0, "#fff4c7");
-    mGrad.addColorStop(0.55, "#f5b942");
-    mGrad.addColorStop(1, "#a66214");
+    mGrad.addColorStop(0, "#ccfbf1");
+    mGrad.addColorStop(0.5, "#2dd4bf");
+    mGrad.addColorStop(1, "#0f766e");
     ctx.fillStyle = mGrad;
     ctx.beginPath();
     ctx.arc(0, 0, MARBLE_R, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.5)";
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(-5, 0);
-    ctx.lineTo(5, 0);
+    ctx.moveTo(-4.5, 0);
+    ctx.lineTo(4.5, 0);
     ctx.stroke();
     ctx.restore();
 

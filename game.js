@@ -182,9 +182,32 @@
   let activeLevel = null;
   let selectedDial = 0;
   let time = 0;
+  let runTime = 0;
   let activePhase = "red";
   let failReason = "";
   let dialRects = []; // hit-test rects for bottom dial panels
+  const BEST_KEY = "granary_micrometer_best_times_v1";
+
+  function loadBestTimes() {
+    try {
+      return JSON.parse(localStorage.getItem(BEST_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  function saveBestTime(idx, secs) {
+    try {
+      const map = loadBestTimes();
+      const prev = map[idx];
+      if (prev === undefined || secs < prev) {
+        map[idx] = Number(secs.toFixed(2));
+        localStorage.setItem(BEST_KEY, JSON.stringify(map));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   // Marble physics & short fading trail
   const marble = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, rot: 0 };
@@ -222,6 +245,7 @@
     marble.grounded = false;
     marble.rot = 0;
     marbleTrail = [];
+    runTime = 0;
   }
 
   function loadLevel(index, nextState = "ready") {
@@ -505,6 +529,8 @@
 
     if (state !== "rolling") return;
 
+    runTime += dt;
+
     // Marble movement (stopped by any barrier whose colour doesn't match the lit phase)
     let targetVx = ROLL_SPEED;
     for (const br of activeLevel.barriers) {
@@ -597,6 +623,7 @@
     // Reached exit
     const ex = activeLevel.exit;
     if (Math.hypot(marble.x - ex.x, marble.y - ex.y) <= ex.r + MARBLE_R * 0.5) {
+      saveBestTime(levelIndex, runTime);
       state = "complete";
       playComplete();
       syncButtons();
@@ -938,21 +965,82 @@
       ctx.restore();
     });
 
-    // Top-left level HUD
+    // Top-left HUD: LEVEL, progress bar, BRIDGES x/y, SELECTED DIAL, ACCEPTABLE RANGE
+    const calCount = activeLevel.bridges.filter(isBridgeCalibrated).length;
+    const totalBridges = activeLevel.bridges.length;
+    const sel = activeLevel.bridges[selectedDial] || activeLevel.bridges[0];
+    const err = sel ? Math.abs(sel.value - sel.target) : 0;
+    const rangeLow = sel ? Math.max(0, sel.target - activeLevel.tolerance) : 0;
+    const rangeHigh = sel ? Math.min(10, sel.target + activeLevel.tolerance) : 0;
+
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#ffffff";
-    ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText(`${activeLevel.name}  ·  ${state.toUpperCase()}`, 22, 16);
-    ctx.fillStyle = allBridgesCalibrated() ? "#5ce1e6" : "#b8b0d8";
-    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText(
-      allBridgesCalibrated()
-        ? "ALL BRIDGES CALIBRATED — PRESS SPACE TO RELEASE"
-        : `TOLERANCE ±${activeLevel.tolerance}  ·  LEVEL ${levelIndex + 1}/${LEVELS.length}`,
-      22,
-      38
-    );
+    ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`LEVEL ${levelIndex + 1}/${LEVELS.length} - ${activeLevel.name}`, 18, 12);
+
+    // Progress bar + BRIDGES x/y
+    const barX = 18;
+    const barY = 32;
+    const barW = 132;
+    const barH = 7;
+    const frac = totalBridges > 0 ? calCount / totalBridges : 1;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 4);
+    ctx.fill();
+    ctx.fillStyle = frac >= 1 ? "#22c55e" : "#f5b942";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW * frac, barH, 4);
+    ctx.fill();
+
+    ctx.fillStyle = frac >= 1 ? "#86efac" : "#d9d2f5";
+    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`BRIDGES ${calCount}/${totalBridges}`, barX + barW + 10, 30);
+
+    // Gold line: SELECTED DIAL n  TARGET  ERROR
+    if (sel) {
+      ctx.fillStyle = "#ffcf66";
+      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(
+        `SELECTED DIAL ${selectedDial + 1}  TARGET ${sel.target.toFixed(2)}  ERROR ${err.toFixed(2)}`,
+        18,
+        47
+      );
+      // White line: ACCEPTABLE RANGE a-b | TOLERANCE +/- t
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(
+        `ACCEPTABLE RANGE ${rangeLow.toFixed(2)}-${rangeHigh.toFixed(2)} | TOLERANCE ±${activeLevel.tolerance.toFixed(2)}`,
+        18,
+        63
+      );
+    }
+
+    // Top-right HUD: TIME, BEST, DISTANCE TO EXIT in cyan-green
+    const bestMap = loadBestTimes();
+    const bestVal = bestMap[levelIndex];
+    const distToExit = Math.max(0, Math.round(activeLevel.exit.x - marble.x));
+
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`TIME ${runTime.toFixed(1)}s`, W - 18, 12);
+    ctx.fillStyle = "#d9d2f5";
+    ctx.fillText(bestVal !== undefined ? `BEST ${bestVal.toFixed(1)}s` : "BEST --", W - 18, 30);
+    ctx.fillStyle = "#2dd4bf";
+    ctx.font = '700 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`DISTANCE TO EXIT: ${distToExit} units`, W - 18, 49);
+
+    // Center gold prompt before release
+    if (state === "ready") {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffcf66";
+      ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText("Calibrate every bridge, then press SPACE to release the marble", W / 2, 108);
+    }
   }
 
   function drawDialPanels() {

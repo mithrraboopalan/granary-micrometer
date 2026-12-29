@@ -49,7 +49,8 @@
       barriers: [
         { x: 475, y: 170, h: 82, color: "cyan" }
       ],
-      hoppers: []
+      hoppers: [],
+      augers: []
     },
     {
       name: "Transit Gate 02",
@@ -72,7 +73,8 @@
       ],
       hoppers: [
         { x: 650, y: 244, minX: 598, maxX: 708, speed: 68, r: 11, dir: 1, bobPhase: 0.0 }
-      ]
+      ],
+      augers: []
     },
     {
       name: "Granary Crown 03",
@@ -98,7 +100,8 @@
       ],
       hoppers: [
         { x: 536, y: 252, minX: 496, maxX: 578, speed: 78, r: 11, dir: 1, bobPhase: 1.2 }
-      ]
+      ],
+      augers: []
     }
   ];
 
@@ -206,7 +209,8 @@
       platforms: src.platforms.map((p) => ({ ...p })),
       bridges: src.bridges.map((b) => ({ ...b, value: b.start })),
       barriers: src.barriers.map((br) => ({ ...br, open: true })),
-      hoppers: src.hoppers.map((h) => ({ ...h }))
+      hoppers: src.hoppers.map((h) => ({ ...h })),
+      augers: (src.augers || []).map((a) => ({ ...a, angle: a.angle || 0 }))
     };
   }
 
@@ -557,11 +561,29 @@
       }
     }
 
+    // Update clogged auger hoppers (rotating screw)
+    for (const a of activeLevel.augers) {
+      a.angle = (a.angle + (a.rotSpeed || 4.2) * dt) % TAU;
+    }
+
     // Check hoppers
     for (const h of activeLevel.hoppers) {
       const bobY = h.y - Math.abs(Math.sin(time * 4.5 + h.bobPhase)) * 18;
       if (Math.hypot(marble.x - h.x, marble.y - bobY) < MARBLE_R + h.r - 2) {
         fail("HIT A HOPPER");
+        return;
+      }
+    }
+
+    // Check clogged auger hoppers
+    for (const a of activeLevel.augers) {
+      if (
+        marble.x >= a.x &&
+        marble.x <= a.x + a.w &&
+        marble.y + MARBLE_R >= a.y &&
+        marble.y - MARBLE_R <= a.y + a.h
+      ) {
+        fail("AUGER HOPPER CLOGGED");
         return;
       }
     }
@@ -762,6 +784,45 @@
       ctx.fillRect(br.x - 2.5, br.y, 5, br.h);
       // Small square cap
       ctx.fillRect(br.x - 7, br.y - 8, 14, 10);
+      ctx.restore();
+    }
+
+    // Optional clogged auger hoppers (rotating helical screw)
+    for (const a of activeLevel.augers) {
+      ctx.save();
+      // Funnel casing
+      ctx.fillStyle = "#1e1b2e";
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(a.x + a.w, a.y);
+      ctx.lineTo(a.x + a.w * 0.78, a.y + a.h);
+      ctx.lineTo(a.x + a.w * 0.22, a.y + a.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Rotating screw flights inside the funnel
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2.5;
+      const cx = a.x + a.w / 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, a.y + 4);
+      ctx.lineTo(cx, a.y + a.h - 4);
+      ctx.stroke();
+
+      const blades = 5;
+      const offset = (a.angle / TAU) * 10;
+      ctx.strokeStyle = "#cbd5e1";
+      for (let i = 0; i < blades; i++) {
+        const y = a.y + 6 + ((i * (a.h - 12)) / blades + offset) % (a.h - 12);
+        const half = (a.w * 0.34) * (1 - (y - a.y) / (a.h * 1.6));
+        ctx.beginPath();
+        ctx.moveTo(cx - half, y - 3);
+        ctx.lineTo(cx + half, y + 3);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

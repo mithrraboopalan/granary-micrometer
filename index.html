@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Granary Micrometer</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <h1 class="title"><code>Granary Micrometer</code></h1>
+      <p class="subtitle">Space.Medium.Dial-driven</p>
+    </header>
+
+    <section class="stage-wrap" aria-label="Game canvas">
+      <canvas id="gameCanvas" width="960" height="540">
+        Your browser does not support HTML5 Canvas.
+      </canvas>
+    </section>
+
+    <section class="controls" aria-label="Game controls">
+      <button id="btnStart" type="button" class="btn btn-primary">Start</button>
+      <button id="btnDialLeft" type="button" class="btn" aria-label="Turn dial left">Dial −</button>
+      <button id="btnPulse" type="button" class="btn btn-accent">Pulse</button>
+      <button id="btnDialRight" type="button" class="btn" aria-label="Turn dial right">Dial +</button>
+      <button id="btnMute" type="button" class="btn" aria-pressed="false">Sound: On</button>
+      <button id="btnReset" type="button" class="btn">Reset</button>
+    </section>
+
+    <section class="instructions" aria-label="How to play">
+      <h2>Instructions</h2>
+      <ul>
+        <li><strong>Turn the dial</strong> to align the amber micrometer reticle with each incoming golden grain pod before it reaches the inner ring.</li>
+        <li><strong>Controls:</strong> Drag on the canvas, scroll the mouse wheel, press <code>←</code> / <code>→</code> (or <code>A</code> / <code>D</code>), or hold the <code>Dial −</code> / <code>Dial +</code> buttons.</li>
+        <li><strong>Pulse</strong> (<code>Space</code>, <code>Enter</code>, or the <code>Pulse</code> button) when aligned to harvest and weigh the pod. Closer alignment earns a <em>Perfect</em> bonus and builds your combo.</li>
+        <li><strong>Watch out:</strong> Letting a grain pod hit the core or pulsing on a red chaff shard costs integrity (3 pips). Golden kernels restore momentum and give extra points.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="./game.js"></script>
+</body>
+</html>

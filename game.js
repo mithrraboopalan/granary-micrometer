@@ -26,7 +26,7 @@
   const LEVELS = [
     {
       name: "Silo Bay 01",
-      tolerance: 7,
+      tolerance: 0.70,
       start: { x: 86, y: 236 },
       exit: { x: 874, y: 236, r: 22 },
       platforms: [
@@ -35,8 +35,8 @@
         { x: 720, y: 252, w: 200, h: 16 }
       ],
       bridges: [
-        { id: 1, x: 230, y: 252, w: 150, start: 22, target: 50, value: 22, label: "BRIDGE A" },
-        { id: 2, x: 570, y: 252, w: 150, start: 78, target: 50, value: 78, label: "BRIDGE B" }
+        { id: 1, x: 230, y: 252, w: 150, start: 2.20, target: 5.00, value: 2.20, label: "BRIDGE A" },
+        { id: 2, x: 570, y: 252, w: 150, start: 7.80, target: 5.00, value: 7.80, label: "BRIDGE B" }
       ],
       barriers: [
         { x: 475, y: 170, h: 82, period: 3.4, phase: 0.0 }
@@ -45,7 +45,7 @@
     },
     {
       name: "Transit Gate 02",
-      tolerance: 6,
+      tolerance: 0.60,
       start: { x: 76, y: 248 },
       exit: { x: 882, y: 248, r: 22 },
       platforms: [
@@ -55,9 +55,9 @@
         { x: 814, y: 264, w: 110, h: 16 }
       ],
       bridges: [
-        { id: 1, x: 176, y: 264, w: 134, start: 18, target: 62, value: 18, label: "BRIDGE A" },
-        { id: 2, x: 450, y: 264, w: 134, start: 84, target: 36, value: 84, label: "BRIDGE B" },
-        { id: 3, x: 724, y: 264, w: 90, start: 15, target: 50, value: 15, label: "BRIDGE C" }
+        { id: 1, x: 176, y: 264, w: 134, start: 1.80, target: 6.20, value: 1.80, label: "BRIDGE A" },
+        { id: 2, x: 450, y: 264, w: 134, start: 8.40, target: 3.60, value: 8.40, label: "BRIDGE B" },
+        { id: 3, x: 724, y: 264, w: 90, start: 1.50, target: 5.00, value: 1.50, label: "BRIDGE C" }
       ],
       barriers: [
         { x: 380, y: 180, h: 84, period: 3.0, phase: 0.4 }
@@ -68,7 +68,7 @@
     },
     {
       name: "Granary Crown 03",
-      tolerance: 5,
+      tolerance: 0.50,
       start: { x: 72, y: 256 },
       exit: { x: 888, y: 256, r: 22 },
       platforms: [
@@ -79,10 +79,10 @@
         { x: 846, y: 272, w: 82, h: 16 }
       ],
       bridges: [
-        { id: 1, x: 148, y: 272, w: 110, start: 82, target: 28, value: 82, label: "DIAL 1" },
-        { id: 2, x: 370, y: 272, w: 112, start: 12, target: 64, value: 12, label: "DIAL 2" },
-        { id: 3, x: 594, y: 272, w: 112, start: 88, target: 42, value: 88, label: "DIAL 3" },
-        { id: 4, x: 806, y: 272, w: 40, start: 16, target: 74, value: 16, label: "DIAL 4" }
+        { id: 1, x: 148, y: 272, w: 110, start: 8.20, target: 2.80, value: 8.20, label: "DIAL 1" },
+        { id: 2, x: 370, y: 272, w: 112, start: 1.20, target: 6.40, value: 1.20, label: "DIAL 2" },
+        { id: 3, x: 594, y: 272, w: 112, start: 8.80, target: 4.20, value: 8.80, label: "DIAL 3" },
+        { id: 4, x: 806, y: 272, w: 40, start: 1.60, target: 7.40, value: 1.60, label: "DIAL 4" }
       ],
       barriers: [
         { x: 314, y: 188, h: 84, period: 2.7, phase: 0.0 },
@@ -249,8 +249,8 @@
     if (!activeLevel || (state !== "ready" && state !== "rolling")) return;
     const b = activeLevel.bridges[selectedDial];
     if (!b) return;
-    b.value = clamp(b.value + delta, 0, 100);
-    const step = Math.round(b.value / 4);
+    b.value = clamp(b.value + delta, 0, 10);
+    const step = Math.round(b.value * 2.5);
     if (step !== lastTickVal) {
       lastTickVal = step;
       playTick();
@@ -413,7 +413,7 @@
     const pt = pointerPos(e);
     const dx = pt.x - dragLastX;
     dragLastX = pt.x;
-    const scale = keys.shift ? 0.14 : 0.42;
+    const scale = keys.shift ? 0.014 : 0.042;
     adjustSelectedDial(dx * scale);
   });
 
@@ -424,7 +424,7 @@
     "wheel",
     (e) => {
       e.preventDefault();
-      const step = keys.shift ? 1.5 : 4.5;
+      const step = keys.shift ? 0.15 : 0.45;
       adjustSelectedDial(Math.sign(e.deltaY) * -step);
     },
     { passive: false }
@@ -438,7 +438,7 @@
 
     // Dial turning via keys / hold buttons
     if (state === "ready" || state === "rolling") {
-      const rate = keys.shift ? 14 : 46;
+      const rate = keys.shift ? 1.4 : 4.6;
       if (keys.left || btnHold.left) adjustSelectedDial(-rate * dt);
       if (keys.right || btnHold.right) adjustSelectedDial(rate * dt);
     }
@@ -650,7 +650,7 @@
     activeLevel.bridges.forEach((b, i) => {
       const ok = isBridgeCalibrated(b);
       const selected = i === selectedDial;
-      const diff = (b.value - b.target) / 100; // -1..1
+      const diff = (b.value - b.target) / 10; // -1..1
       const tilt = diff * 0.45;
       const cx = b.x + b.w / 2;
 
@@ -837,11 +837,11 @@
 
       // Round brass-rimmed dial
       const kx = x + cardW / 2;
-      const ky = y + cardH / 2 + 12;
-      const kr = Math.min(44, cardH * 0.34, cardW * 0.29);
+      const ky = y + 66;
+      const kr = Math.min(34, cardH * 0.23, cardW * 0.24);
       const startA = Math.PI * 0.75;
       const sweep = Math.PI * 1.5;
-      const valA = startA + (b.value / 100) * sweep;
+      const valA = startA + (b.value / 10) * sweep;
 
       // Brass rim gradient
       const brass = ctx.createLinearGradient(kx - kr, ky - kr, kx + kr, ky + kr);
@@ -896,8 +896,58 @@
       ctx.fillStyle = "#ffffff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.fillText(b.value.toFixed(2), kx, ky + 0.5);
+
+      // 0.00 to 10.00 track below dial
+      const trackX = x + 14;
+      const trackW = cardW - 28;
+      const trackY = y + cardH - 36;
+      const trackH = 7;
+
+      // Track base
+      ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.beginPath();
+      ctx.roundRect(trackX, trackY, trackW, trackH, 4);
+      ctx.fill();
+
+      // Green tolerance zone
+      const tolMin = Math.max(0, b.target - activeLevel.tolerance);
+      const tolMax = Math.min(10, b.target + activeLevel.tolerance);
+      const zoneX = trackX + (tolMin / 10) * trackW;
+      const zoneW = ((tolMax - tolMin) / 10) * trackW;
+      ctx.fillStyle = "rgba(34, 197, 94, 0.55)";
+      ctx.beginPath();
+      ctx.roundRect(zoneX, trackY, zoneW, trackH, 4);
+      ctx.fill();
+
+      // White target mark
+      const tgtX = trackX + (b.target / 10) * trackW;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(tgtX - 1.5, trackY - 3, 3, trackH + 6);
+
+      // Red dot at current value
+      const curX = trackX + (b.value / 10) * trackW;
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(curX, trackY + trackH / 2, 5.2, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Status text under track
+      const offBy = Math.abs(b.value - b.target);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      if (ok) {
+        ctx.fillStyle = "#4ade80";
+        ctx.fillText("CALIBRATED", kx, y + cardH - 14);
+      } else {
+        ctx.fillStyle = "#f87171";
+        ctx.fillText(`OFF BY ${offBy.toFixed(2)}`, kx, y + cardH - 14);
+      }
     });
   }
 

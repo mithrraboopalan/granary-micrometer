@@ -13,11 +13,12 @@
 
   const W = canvas.width;   // 960
   const H = canvas.height;  // 540
+  const PANEL_Y = Math.round(H * (2 / 3)); // 360 — reserve bottom third for dial panels
   const CX = W / 2;
-  const CY = H / 2 + 6;
-  const OUTER_R = 214;
-  const RING_R = 138;
-  const CORE_R = 46;
+  const CY = Math.round(PANEL_Y / 2) + 8;  // 188 — centered in upper 2/3 bay
+  const OUTER_R = 148;
+  const RING_R = 98;
+  const CORE_R = 36;
   const TAU = Math.PI * 2;
   const STORAGE_KEY = "granary_micrometer_best_v1";
 
@@ -102,13 +103,21 @@
   }
 
   // --- Starfield ---
-  const stars = Array.from({ length: 85 }, (_, i) => ({
+  const stars = Array.from({ length: 110 }, (_, i) => ({
     x: (i * 197.3) % W,
-    y: (i * 113.7) % H,
-    r: 0.7 + (i % 3) * 0.55,
-    a: 0.2 + (i % 5) * 0.14,
+    y: (i * 73.1) % (PANEL_Y - 12),
+    r: 0.55 + (i % 3) * 0.45,
+    a: 0.22 + (i % 5) * 0.14,
     phase: i * 0.8
   }));
+
+  // --- Silo columns backdrop ---
+  const silos = [
+    { x: 64, w: 68, top: 68, rings: 5 },
+    { x: 152, w: 54, top: 118, rings: 4 },
+    { x: 746, w: 56, top: 112, rings: 4 },
+    { x: 826, w: 72, top: 76, rings: 5 }
+  ];
 
   // --- Game State ---
   let mode = "title"; // "title" | "playing" | "paused" | "gameover"
@@ -505,22 +514,201 @@
 
   // --- Rendering ---
   function drawBackground() {
-    const grad = ctx.createRadialGradient(CX, CY, 30, CX, CY, 560);
-    grad.addColorStop(0, "#1d1649");
-    grad.addColorStop(0.55, "#0d0f2b");
-    grad.addColorStop(1, "#060816");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    // Deep indigo sky (upper 2/3)
+    const sky = ctx.createLinearGradient(0, 0, 0, PANEL_Y);
+    sky.addColorStop(0, "#0b1030");
+    sky.addColorStop(0.55, "#15194a");
+    sky.addColorStop(1, "#221b54");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, PANEL_Y);
 
+    // Small stars
     for (const s of stars) {
-      const twinkle = 0.72 + 0.28 * Math.sin(time * 1.4 + s.phase);
+      const twinkle = 0.7 + 0.3 * Math.sin(time * 1.4 + s.phase);
       ctx.globalAlpha = s.a * twinkle;
-      ctx.fillStyle = "#e5deff";
+      ctx.fillStyle = "#e8e6ff";
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, TAU);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Dim orange planet at top right
+    const px = W - 138;
+    const py = 74;
+    const pr = 40;
+    const halo = ctx.createRadialGradient(px, py, pr * 0.5, px, py, pr * 2.2);
+    halo.addColorStop(0, "rgba(214, 122, 62, 0.22)");
+    halo.addColorStop(1, "rgba(214, 122, 62, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(px, py, pr * 2.2, 0, TAU);
+    ctx.fill();
+
+    const pGrad = ctx.createRadialGradient(px - 12, py - 12, 6, px, py, pr);
+    pGrad.addColorStop(0, "#c8743c");
+    pGrad.addColorStop(0.55, "#8d4927");
+    pGrad.addColorStop(1, "#3c1f1f");
+    ctx.fillStyle = pGrad;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, TAU);
+    ctx.fill();
+
+    // Subtle planet ring
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-0.24);
+    ctx.strokeStyle = "rgba(224, 152, 92, 0.26)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pr * 1.55, pr * 0.28, 0, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+    ctx.restore();
+
+    // Tall dark ringed silo columns
+    for (const col of silos) {
+      const h = PANEL_Y - col.top;
+      const bodyGrad = ctx.createLinearGradient(col.x, 0, col.x + col.w, 0);
+      bodyGrad.addColorStop(0, "#090b1d");
+      bodyGrad.addColorStop(0.45, "#191c3a");
+      bodyGrad.addColorStop(1, "#080a18");
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(col.x, col.top, col.w, h);
+
+      // Rounded dome cap
+      ctx.fillStyle = "#121530";
+      ctx.beginPath();
+      ctx.ellipse(col.x + col.w / 2, col.top, col.w / 2, 11, 0, Math.PI, TAU);
+      ctx.fill();
+
+      // Side contour lines
+      ctx.strokeStyle = "rgba(130, 120, 210, 0.18)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(col.x + 0.5, col.top, col.w - 1, h);
+
+      // Structural rings around silo column
+      for (let r = 1; r <= col.rings; r++) {
+        const ry = col.top + (h / (col.rings + 1)) * r;
+        ctx.fillStyle = "#0a0d22";
+        ctx.fillRect(col.x - 4, ry - 4, col.w + 8, 8);
+        ctx.fillStyle = "rgba(245, 185, 66, 0.22)";
+        ctx.fillRect(col.x - 4, ry - 1, col.w + 8, 2);
+      }
+
+      // Small top beacon light
+      ctx.fillStyle = "rgba(255, 168, 92, 0.75)";
+      ctx.beginPath();
+      ctx.arc(col.x + col.w / 2, col.top - 11, 2.2, 0, TAU);
+      ctx.fill();
+    }
+
+    // Horizon divider line above bottom dial panel
+    ctx.fillStyle = "#090c1f";
+    ctx.fillRect(0, PANEL_Y - 2, W, 4);
+    ctx.fillStyle = "rgba(168, 139, 250, 0.35)";
+    ctx.fillRect(0, PANEL_Y - 1, W, 1.5);
+  }
+
+  function drawDialPanels() {
+    const panelH = H - PANEL_Y;
+    const deckGrad = ctx.createLinearGradient(0, PANEL_Y, 0, H);
+    deckGrad.addColorStop(0, "#141132");
+    deckGrad.addColorStop(1, "#0b091e");
+    ctx.fillStyle = deckGrad;
+    ctx.fillRect(0, PANEL_Y, W, panelH);
+
+    const gap = 16;
+    const padX = 24;
+    const padY = 16;
+    const panelW = (W - padX * 2 - gap * 2) / 3;
+    const h = panelH - padY * 2;
+    const deg = Math.round(((normAngle(dialAngle + Math.PI / 2)) * 180) / Math.PI) % 360;
+    const acc = attempts > 0 ? Math.round((hits / attempts) * 100) : 100;
+
+    // Helper for rounded panel card
+    function drawCard(x, y, w, ch, title) {
+      ctx.fillStyle = "rgba(22, 18, 52, 0.88)";
+      ctx.strokeStyle = "rgba(168, 139, 250, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, ch, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#b8b0d8";
+      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(title, x + 14, y + 12);
+    }
+
+    // Left panel: Azimuth / Dial readout bar
+    const x1 = padX;
+    drawCard(x1, PANEL_Y + padY, panelW, h, "AZIMUTH DIAL");
+    ctx.fillStyle = "#ffcf66";
+    ctx.font = '700 30px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`${String(deg).padStart(3, "0")}°`, x1 + 14, PANEL_Y + padY + 34);
+
+    // Linear scale bar
+    const barX = x1 + 14;
+    const barY = PANEL_Y + padY + h - 38;
+    const barW = panelW - 28;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fillRect(barX, barY, barW, 8);
+    const markerX = barX + (deg / 360) * barW;
+    ctx.fillStyle = "#f5b942";
+    ctx.fillRect(markerX - 3, barY - 4, 6, 16);
+
+    ctx.fillStyle = "#8f88b8";
+    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText("0°", barX, barY + 16);
+    ctx.textAlign = "right";
+    ctx.fillText("360°", barX + barW, barY + 16);
+
+    // Center panel: Mini calibrated rotary dial mirror
+    const x2 = padX + panelW + gap;
+    drawCard(x2, PANEL_Y + padY, panelW, h, "MICROMETER KNOB");
+    const kx = x2 + panelW / 2;
+    const ky = PANEL_Y + padY + h / 2 + 8;
+    const kr = Math.min(44, h * 0.32);
+
+    ctx.fillStyle = "#1c1642";
+    ctx.strokeStyle = "rgba(245, 185, 66, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(kx, ky, kr, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU;
+      ctx.strokeStyle = i % 4 === 0 ? "rgba(245,185,66,0.75)" : "rgba(184,176,216,0.35)";
+      ctx.lineWidth = i % 4 === 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(kx + Math.cos(a) * (kr - 7), ky + Math.sin(a) * (kr - 7));
+      ctx.lineTo(kx + Math.cos(a) * kr, ky + Math.sin(a) * kr);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#5ce1e6";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(kx, ky);
+    ctx.lineTo(kx + Math.cos(dialAngle) * (kr - 8), ky + Math.sin(dialAngle) * (kr - 8));
+    ctx.stroke();
+
+    // Right panel: Telemetry / Status
+    const x3 = padX + (panelW + gap) * 2;
+    drawCard(x3, PANEL_Y + padY, panelW, h, "TELEMETRY");
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`ACC  ${acc}%`, x3 + 14, PANEL_Y + padY + 38);
+    ctx.fillStyle = "#5ce1e6";
+    ctx.fillText(`WAVE ${wave}`, x3 + 14, PANEL_Y + padY + 66);
+    ctx.fillStyle = combo >= 2 ? "#ffcf66" : "#b8b0d8";
+    ctx.fillText(`COMBO ${combo}x`, x3 + 14, PANEL_Y + padY + 94);
   }
 
   function drawMicrometer() {
@@ -784,6 +972,7 @@
     drawMicrometer();
     drawPods();
     drawParticlesAndPopups();
+    drawDialPanels();
     drawHUD();
     drawOverlay();
     ctx.restore();

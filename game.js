@@ -21,6 +21,14 @@
   const GRAVITY = 420;
   const ROLL_SPEED = 148;
 
+  const PHASE_ORDER = ["red", "amber", "cyan"];
+  const PHASE_COLORS = {
+    red: { lit: "#ef4444", dim: "rgba(239, 68, 68, 0.22)", glow: "rgba(239, 68, 68, 0.9)" },
+    amber: { lit: "#f59e0b", dim: "rgba(245, 158, 11, 0.22)", glow: "rgba(245, 158, 11, 0.9)" },
+    cyan: { lit: "#06b6d4", dim: "rgba(6, 182, 212, 0.22)", glow: "rgba(6, 182, 212, 0.9)" }
+  };
+  const PHASE_DURATION = 1.85; // seconds per lit light
+
   // --- Level Data ---
   // Each level defines: name, platforms, bridges (start/target), barriers, hoppers, tolerance, start, exit
   const LEVELS = [
@@ -39,7 +47,7 @@
         { id: 2, x: 570, y: 252, w: 150, start: 7.80, target: 5.00, value: 7.80, label: "BRIDGE B" }
       ],
       barriers: [
-        { x: 475, y: 170, h: 82, period: 3.4, phase: 0.0 }
+        { x: 475, y: 170, h: 82, color: "cyan" }
       ],
       hoppers: []
     },
@@ -60,7 +68,7 @@
         { id: 3, x: 724, y: 264, w: 90, start: 1.50, target: 5.00, value: 1.50, label: "BRIDGE C" }
       ],
       barriers: [
-        { x: 380, y: 180, h: 84, period: 3.0, phase: 0.4 }
+        { x: 380, y: 180, h: 84, color: "amber" }
       ],
       hoppers: [
         { x: 650, y: 244, minX: 598, maxX: 708, speed: 68, r: 11, dir: 1, bobPhase: 0.0 }
@@ -85,8 +93,8 @@
         { id: 4, x: 806, y: 272, w: 40, start: 1.60, target: 7.40, value: 1.60, label: "DIAL 4" }
       ],
       barriers: [
-        { x: 314, y: 188, h: 84, period: 2.7, phase: 0.0 },
-        { x: 756, y: 188, h: 84, period: 2.9, phase: 1.1 }
+        { x: 314, y: 188, h: 84, color: "red" },
+        { x: 756, y: 188, h: 84, color: "cyan" }
       ],
       hoppers: [
         { x: 536, y: 252, minX: 496, maxX: 578, speed: 78, r: 11, dir: 1, bobPhase: 1.2 }
@@ -171,6 +179,7 @@
   let activeLevel = null;
   let selectedDial = 0;
   let time = 0;
+  let activePhase = "red";
   let failReason = "";
   let dialRects = []; // hit-test rects for bottom dial panels
 
@@ -477,10 +486,10 @@
 
     if (state === "paused") return;
 
-    // Update phase barriers (open ~half the cycle when phase light is green)
+    // Update global phase light (red -> amber -> cyan, one lit at a time)
+    activePhase = PHASE_ORDER[Math.floor(time / PHASE_DURATION) % PHASE_ORDER.length];
     for (const br of activeLevel.barriers) {
-      const cycle = ((time + br.phase) % br.period) / br.period;
-      br.open = cycle < 0.52;
+      br.open = br.color === activePhase;
     }
 
     // Update hoppers
@@ -492,8 +501,19 @@
 
     if (state !== "rolling") return;
 
-    // Marble movement
-    marble.vx = ROLL_SPEED;
+    // Marble movement (stopped by any barrier whose colour doesn't match the lit phase)
+    let targetVx = ROLL_SPEED;
+    for (const br of activeLevel.barriers) {
+      if (!br.open) {
+        const stopX = br.x - MARBLE_R - 4;
+        if (marble.x <= br.x && marble.x + ROLL_SPEED * dt >= stopX && marble.y >= br.y && marble.y <= br.y + br.h + 12) {
+          marble.x = stopX;
+          targetVx = 0;
+        }
+      }
+    }
+
+    marble.vx = targetVx;
     marble.x += marble.vx * dt;
     marble.rot += (marble.vx / MARBLE_R) * dt;
     marble.vy += GRAVITY * dt;
@@ -501,8 +521,10 @@
     marble.grounded = false;
 
     // Record short fading trail
-    marbleTrail.push({ x: marble.x, y: marble.y });
-    if (marbleTrail.length > 16) marbleTrail.shift();
+    if (marble.vx > 0 || Math.abs(marble.vy) > 4) {
+      marbleTrail.push({ x: marble.x, y: marble.y });
+      if (marbleTrail.length > 16) marbleTrail.shift();
+    }
 
     // Collide with solid platforms
     for (const p of activeLevel.platforms) {
@@ -532,16 +554,6 @@
         marble.y = b.y - MARBLE_R;
         marble.vy = 0;
         marble.grounded = true;
-      }
-    }
-
-    // Check barriers (pass only when phase light matches / open)
-    for (const br of activeLevel.barriers) {
-      if (!br.open && Math.abs(marble.x - br.x) < MARBLE_R + 6) {
-        if (marble.y >= br.y && marble.y <= br.y + br.h) {
-          fail("PHASE BARRIER HIT");
-          return;
-        }
       }
     }
 
@@ -734,32 +746,23 @@
       ctx.fillText(`B${i + 1}`, cx, b.y + 20);
     });
 
-    // Phase Barriers
+    // Phase Barriers: thin upright post with a small square cap in its own colour
     for (const br of activeLevel.barriers) {
-      // Top phase light beacon
-      ctx.fillStyle = br.open ? "#5ce1e6" : "#ff6b81";
-      ctx.shadowColor = br.open ? "rgba(92,225,230,0.8)" : "rgba(255,107,129,0.8)";
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(br.x, br.y - 8, 7, 0, TAU);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      // Beam
+      const palette = PHASE_COLORS[br.color] || PHASE_COLORS.cyan;
+      ctx.save();
       if (br.open) {
-        ctx.strokeStyle = "rgba(92, 225, 230, 0.25)";
-        ctx.setLineDash([5, 6]);
-        ctx.lineWidth = 2;
+        // Matching phase: semi-transparent so the marble visibly passes through
+        ctx.globalAlpha = 0.35;
       } else {
-        ctx.strokeStyle = "#ff6b81";
-        ctx.setLineDash([]);
-        ctx.lineWidth = 5;
+        ctx.shadowColor = palette.glow;
+        ctx.shadowBlur = 10;
       }
-      ctx.beginPath();
-      ctx.moveTo(br.x, br.y);
-      ctx.lineTo(br.x, br.y + br.h);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // Thin upright post standing on the platform
+      ctx.fillStyle = palette.lit;
+      ctx.fillRect(br.x - 2.5, br.y, 5, br.h);
+      // Small square cap
+      ctx.fillRect(br.x - 7, br.y - 8, 14, 10);
+      ctx.restore();
     }
 
     // Hoppers
@@ -843,6 +846,36 @@
     ctx.lineTo(4.5, 0);
     ctx.stroke();
     ctx.restore();
+
+    // Top-center phase light housing: red, amber, cyan (one lit at a time)
+    const boxW = 112;
+    const boxH = 34;
+    const boxX = W / 2 - boxW / 2;
+    const boxY = 14;
+    ctx.fillStyle = "rgba(15, 18, 42, 0.88)";
+    ctx.strokeStyle = "rgba(168, 139, 250, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 17);
+    ctx.fill();
+    ctx.stroke();
+
+    PHASE_ORDER.forEach((name, idx) => {
+      const palette = PHASE_COLORS[name];
+      const lx = boxX + 24 + idx * 32;
+      const ly = boxY + boxH / 2;
+      const lit = name === activePhase;
+      ctx.save();
+      ctx.fillStyle = lit ? palette.lit : palette.dim;
+      if (lit) {
+        ctx.shadowColor = palette.glow;
+        ctx.shadowBlur = 14;
+      }
+      ctx.beginPath();
+      ctx.arc(lx, ly, lit ? 9 : 7.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    });
 
     // Top-left level HUD
     ctx.textAlign = "left";

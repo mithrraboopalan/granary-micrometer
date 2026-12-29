@@ -676,31 +676,52 @@
       ctx.stroke();
     }
 
-    // Bridges (tilt/offset visually until calibrated)
+    // Bridges: thin silver bridge with red end cap, dashed amber line below, label B1/B2/...
+    // Length follows dial value so at target it exactly spans the gap (b.w).
     activeLevel.bridges.forEach((b, i) => {
       const ok = isBridgeCalibrated(b);
       const selected = i === selectedDial;
-      const diff = (b.value - b.target) / 10; // -1..1
-      const tilt = diff * 0.45;
+      const ratio = Math.max(0, b.value / Math.max(0.01, b.target));
+      const drawnLen = clamp(b.w * ratio, 6, b.w * 1.45);
       const cx = b.x + b.w / 2;
 
+      // Dashed amber guide line below the gap
       ctx.save();
-      ctx.translate(cx, b.y + 6);
-      ctx.rotate(ok ? 0 : tilt);
-      ctx.fillStyle = ok ? "rgba(92, 225, 230, 0.85)" : "rgba(245, 185, 66, 0.52)";
-      ctx.strokeStyle = selected ? "#ffffff" : ok ? "#a6f6f9" : "#ffcf66";
-      ctx.lineWidth = selected ? 2.5 : 1.5;
+      ctx.strokeStyle = ok ? "rgba(74, 222, 128, 0.7)" : "rgba(245, 185, 66, 0.72)";
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(-b.w / 2, -6, b.w, 12, 4);
-      ctx.fill();
+      ctx.moveTo(b.x, b.y + 12);
+      ctx.lineTo(b.x + b.w, b.y + 12);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
 
-      // Label above bridge
-      ctx.fillStyle = ok ? "#5ce1e6" : selected ? "#ffcf66" : "#b8b0d8";
+      // Thin silver bridge extending from left edge of the gap
+      const silver = ctx.createLinearGradient(0, b.y, 0, b.y + 6);
+      silver.addColorStop(0, "#f1f5f9");
+      silver.addColorStop(0.5, "#cbd5e1");
+      silver.addColorStop(1, "#64748b");
+      ctx.fillStyle = silver;
+      ctx.fillRect(b.x, b.y, drawnLen, 6);
+
+      if (selected) {
+        ctx.strokeStyle = "rgba(255, 207, 102, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(b.x - 1, b.y - 1, drawnLen + 2, 8);
+      }
+
+      // Red end cap at the tip
+      const capX = b.x + drawnLen;
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(capX - 3, b.y - 2, 6, 10);
+
+      // Label B1, B2, ...
+      ctx.fillStyle = ok ? "#4ade80" : selected ? "#ffcf66" : "#b8b0d8";
       ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = "center";
-      ctx.fillText(ok ? `✓ ${b.label}` : b.label, cx, b.y + 34);
+      ctx.textBaseline = "top";
+      ctx.fillText(`B${i + 1}`, cx, b.y + 20);
     });
 
     // Phase Barriers

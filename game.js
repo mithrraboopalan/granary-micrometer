@@ -796,68 +796,108 @@
       const selected = i === selectedDial;
       const ok = isBridgeCalibrated(b);
 
-      ctx.fillStyle = selected ? "rgba(40, 32, 86, 0.96)" : "rgba(22, 18, 52, 0.86)";
-      ctx.strokeStyle = ok
-        ? "#5ce1e6"
-        : selected
-          ? "#ffcf66"
-          : "rgba(168, 139, 250, 0.28)";
+      // Panel card with glowing gold border when selected
+      ctx.save();
+      if (selected) {
+        ctx.shadowColor = "rgba(255, 207, 102, 0.72)";
+        ctx.shadowBlur = 16;
+      }
+      ctx.fillStyle = selected ? "rgba(38, 30, 82, 0.96)" : "rgba(20, 17, 48, 0.9)";
+      ctx.strokeStyle = selected ? "#ffcf66" : "rgba(168, 139, 250, 0.28)";
       ctx.lineWidth = selected ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.roundRect(x, y, cardW, cardH, 12);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
 
-      // Header
+      // Top left: 'DIAL n'
       ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = selected ? "#ffffff" : "#b8b0d8";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = selected ? "#ffdf85" : "#d9d2f5";
       ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(`${i + 1}. ${b.label}`, x + 12, y + 10);
+      ctx.fillText(`DIAL ${i + 1}`, x + 12, y + 17);
 
-      // Value vs Target
+      // Top right: 'TARGET x.xx' + red or green lamp
+      const lampX = x + cardW - 15;
+      const lampY = y + 17;
       ctx.textAlign = "right";
-      ctx.fillStyle = ok ? "#5ce1e6" : "#ffcf66";
-      ctx.fillText(`${Math.round(b.value)}/${b.target}`, x + cardW - 12, y + 10);
+      ctx.fillStyle = ok ? "#86efac" : "#fda4af";
+      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(`TARGET ${b.target.toFixed(2)}`, lampX - 11, lampY);
 
-      // Rotary micrometer knob
+      ctx.save();
+      ctx.fillStyle = ok ? "#22c55e" : "#ef4444";
+      ctx.shadowColor = ok ? "rgba(34, 197, 94, 0.9)" : "rgba(239, 68, 68, 0.9)";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(lampX, lampY, 4.8, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+      // Round brass-rimmed dial
       const kx = x + cardW / 2;
       const ky = y + cardH / 2 + 12;
-      const kr = Math.min(40, cardH * 0.3, cardW * 0.26);
+      const kr = Math.min(44, cardH * 0.34, cardW * 0.29);
       const startA = Math.PI * 0.75;
       const sweep = Math.PI * 1.5;
       const valA = startA + (b.value / 100) * sweep;
-      const tgtA = startA + (b.target / 100) * sweep;
 
-      // Track arc
-      ctx.strokeStyle = "rgba(255,255,255,0.12)";
-      ctx.lineWidth = 6;
+      // Brass rim gradient
+      const brass = ctx.createLinearGradient(kx - kr, ky - kr, kx + kr, ky + kr);
+      brass.addColorStop(0, "#f5d78a");
+      brass.addColorStop(0.5, "#b7832f");
+      brass.addColorStop(1, "#6b4815");
+
+      // Outer brass bezel
+      ctx.fillStyle = brass;
+      ctx.beginPath();
+      ctx.arc(kx, ky, kr + 5, 0, TAU);
+      ctx.fill();
+
+      // Dark dial face
+      ctx.fillStyle = "#100d26";
+      ctx.beginPath();
+      ctx.arc(kx, ky, kr, 0, TAU);
+      ctx.fill();
+
+      // Tick marks around the dial
+      const tickCount = 24;
+      for (let t = 0; t <= tickCount; t++) {
+        const a = startA + (t / tickCount) * sweep;
+        const major = t % 4 === 0;
+        const rIn = major ? kr - 10 : kr - 6;
+        ctx.strokeStyle = major ? "rgba(245, 215, 138, 0.92)" : "rgba(200, 192, 232, 0.45)";
+        ctx.lineWidth = major ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(kx + Math.cos(a) * rIn, ky + Math.sin(a) * rIn);
+        ctx.lineTo(kx + Math.cos(a) * (kr - 1.5), ky + Math.sin(a) * (kr - 1.5));
+        ctx.stroke();
+      }
+
+      // Red pointer needle
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 3;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.arc(kx, ky, kr, startA, startA + sweep);
-      ctx.stroke();
-
-      // Target marker
-      ctx.strokeStyle = "#5ce1e6";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(kx + Math.cos(tgtA) * (kr - 9), ky + Math.sin(tgtA) * (kr - 9));
-      ctx.lineTo(kx + Math.cos(tgtA) * (kr + 7), ky + Math.sin(tgtA) * (kr + 7));
-      ctx.stroke();
-
-      // Needle
-      ctx.strokeStyle = ok ? "#5ce1e6" : "#f5b942";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
       ctx.moveTo(kx, ky);
-      ctx.lineTo(kx + Math.cos(valA) * (kr - 2), ky + Math.sin(valA) * (kr - 2));
+      ctx.lineTo(kx + Math.cos(valA) * (kr - 10), ky + Math.sin(valA) * (kr - 10));
       ctx.stroke();
 
-      // Hub
-      ctx.fillStyle = "#141030";
+      // Center cap with current value
+      ctx.fillStyle = "#1b1640";
+      ctx.strokeStyle = "rgba(245, 215, 138, 0.5)";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(kx, ky, 5, 0, TAU);
+      ctx.arc(kx, ky, Math.max(15, kr * 0.42), 0, TAU);
       ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(b.value.toFixed(2), kx, ky + 0.5);
     });
   }
 

@@ -15,14 +15,84 @@
 
   const W = canvas.width;   // 960
   const H = canvas.height;  // 540
-  const PANEL_Y = Math.round(H * (2 / 3)); // 360 — reserve bottom third for dial panels
-  const CX = W / 2;
-  const CY = Math.round(PANEL_Y / 2) + 8;  // 188 — centered in upper 2/3 bay
-  const OUTER_R = 148;
-  const RING_R = 98;
-  const CORE_R = 36;
+  const PANEL_Y = Math.round(H * (2 / 3)); // 360 — bottom third reserved for dial panels
   const TAU = Math.PI * 2;
-  const STORAGE_KEY = "granary_micrometer_best_v1";
+  const MARBLE_R = 11;
+  const GRAVITY = 420;
+  const ROLL_SPEED = 148;
+
+  // --- Level Data ---
+  // Each level defines: name, platforms, bridges (start/target), barriers, hoppers, tolerance, start, exit
+  const LEVELS = [
+    {
+      name: "Silo Bay 01",
+      tolerance: 7,
+      start: { x: 86, y: 236 },
+      exit: { x: 874, y: 236, r: 22 },
+      platforms: [
+        { x: 40, y: 252, w: 190, h: 16 },
+        { x: 380, y: 252, w: 190, h: 16 },
+        { x: 720, y: 252, w: 200, h: 16 }
+      ],
+      bridges: [
+        { id: 1, x: 230, y: 252, w: 150, start: 22, target: 50, value: 22, label: "BRIDGE A" },
+        { id: 2, x: 570, y: 252, w: 150, start: 78, target: 50, value: 78, label: "BRIDGE B" }
+      ],
+      barriers: [
+        { x: 475, y: 170, h: 82, period: 3.4, phase: 0.0 }
+      ],
+      hoppers: []
+    },
+    {
+      name: "Transit Gate 02",
+      tolerance: 6,
+      start: { x: 76, y: 248 },
+      exit: { x: 882, y: 248, r: 22 },
+      platforms: [
+        { x: 36, y: 264, w: 140, h: 16 },
+        { x: 310, y: 264, w: 140, h: 16 },
+        { x: 584, y: 264, w: 140, h: 16 },
+        { x: 814, y: 264, w: 110, h: 16 }
+      ],
+      bridges: [
+        { id: 1, x: 176, y: 264, w: 134, start: 18, target: 62, value: 18, label: "BRIDGE A" },
+        { id: 2, x: 450, y: 264, w: 134, start: 84, target: 36, value: 84, label: "BRIDGE B" },
+        { id: 3, x: 724, y: 264, w: 90, start: 15, target: 50, value: 15, label: "BRIDGE C" }
+      ],
+      barriers: [
+        { x: 380, y: 180, h: 84, period: 3.0, phase: 0.4 }
+      ],
+      hoppers: [
+        { x: 650, y: 244, minX: 598, maxX: 708, speed: 68, r: 11, dir: 1, bobPhase: 0.0 }
+      ]
+    },
+    {
+      name: "Granary Crown 03",
+      tolerance: 5,
+      start: { x: 72, y: 256 },
+      exit: { x: 888, y: 256, r: 22 },
+      platforms: [
+        { x: 32, y: 272, w: 116, h: 16 },
+        { x: 258, y: 272, w: 112, h: 16 },
+        { x: 482, y: 272, w: 112, h: 16 },
+        { x: 706, y: 272, w: 100, h: 16 },
+        { x: 846, y: 272, w: 82, h: 16 }
+      ],
+      bridges: [
+        { id: 1, x: 148, y: 272, w: 110, start: 82, target: 28, value: 82, label: "DIAL 1" },
+        { id: 2, x: 370, y: 272, w: 112, start: 12, target: 64, value: 12, label: "DIAL 2" },
+        { id: 3, x: 594, y: 272, w: 112, start: 88, target: 42, value: 88, label: "DIAL 3" },
+        { id: 4, x: 806, y: 272, w: 40, start: 16, target: 74, value: 16, label: "DIAL 4" }
+      ],
+      barriers: [
+        { x: 314, y: 188, h: 84, period: 2.7, phase: 0.0 },
+        { x: 756, y: 188, h: 84, period: 2.9, phase: 1.1 }
+      ],
+      hoppers: [
+        { x: 536, y: 252, minX: 496, maxX: 578, speed: 78, r: 11, dir: 1, bobPhase: 1.2 }
+      ]
+    }
+  ];
 
   // --- Audio (Web Audio API, no external assets) ---
   let audioCtx = null;
@@ -40,7 +110,7 @@
     return audioCtx;
   }
 
-  function playTone(freq, duration, type = "sine", gainPeak = 0.08, endFreq = null) {
+  function playTone(freq, duration, type = "sine", gainPeak = 0.07, endFreq = null) {
     const ac = ensureAudio();
     if (!ac) return;
     const now = ac.currentTime;
@@ -61,50 +131,23 @@
   }
 
   function playTick() {
-    playTone(540, 0.025, "triangle", 0.03, 380);
+    playTone(520, 0.022, "triangle", 0.028, 360);
   }
 
-  function playHit(perfect) {
-    playTone(perfect ? 660 : 480, 0.14, "sine", 0.09, perfect ? 990 : 620);
-    if (perfect) {
-      playTone(880, 0.18, "triangle", 0.06, 1320);
-    }
+  function playRelease() {
+    playTone(360, 0.14, "sine", 0.08, 620);
   }
 
-  function playMiss() {
-    playTone(180, 0.22, "sawtooth", 0.07, 92);
+  function playComplete() {
+    playTone(523, 0.16, "sine", 0.08, 659);
+    setTimeout(() => playTone(784, 0.24, "triangle", 0.07, 1046), 110);
   }
 
-  // --- Helpers ---
-  function normAngle(a) {
-    a %= TAU;
-    if (a < 0) a += TAU;
-    return a;
+  function playFail() {
+    playTone(190, 0.24, "sawtooth", 0.07, 90);
   }
 
-  function angleDiff(a, b) {
-    let d = (a - b + Math.PI) % TAU;
-    if (d < 0) d += TAU;
-    return d - Math.PI;
-  }
-
-  function loadBest() {
-    try {
-      return Number(localStorage.getItem(STORAGE_KEY)) || 0;
-    } catch {
-      return 0;
-    }
-  }
-
-  function saveBest(val) {
-    try {
-      localStorage.setItem(STORAGE_KEY, String(val));
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  // --- Starfield ---
+  // --- Starfield & Silo Columns ---
   const stars = Array.from({ length: 110 }, (_, i) => ({
     x: (i * 197.3) % W,
     y: (i * 73.1) % (PANEL_Y - 12),
@@ -113,7 +156,6 @@
     phase: i * 0.8
   }));
 
-  // --- Silo columns backdrop ---
   const silos = [
     { x: 64, w: 68, top: 68, rings: 5 },
     { x: 152, w: 54, top: 118, rings: 4 },
@@ -121,260 +163,168 @@
     { x: 826, w: 72, top: 76, rings: 5 }
   ];
 
-  // --- Game State ---
-  let mode = "title"; // "title" | "playing" | "paused" | "gameover"
-  let dialAngle = -Math.PI / 2;
-  let dialTarget = -Math.PI / 2;
-  let lastTickSector = Math.floor(dialAngle / (TAU / 24));
-
-  let score = 0;
-  let bestScore = loadBest();
-  let lives = 3;
-  let combo = 0;
-  let maxCombo = 0;
-  let hits = 0;
-  let attempts = 0;
-  let wave = 1;
-  let harvested = 0;
-
-  let pods = [];
-  let particles = [];
-  let popups = [];
-  let spawnTimer = 0.8;
-  let pulseWave = 0;     // 0..1 visual pulse ring
-  let shake = 0;
+  // --- State Machine ---
+  // States: "menu" | "ready" | "rolling" | "paused" | "complete" | "failed"
+  let state = "menu";
+  let prevState = "ready";
+  let levelIndex = 0;
+  let activeLevel = null;
+  let selectedDial = 0;
   let time = 0;
+  let failReason = "";
+  let dialRects = []; // hit-test rects for bottom dial panels
+
+  // Marble physics
+  const marble = { x: 0, y: 0, vx: 0, vy: 0, grounded: false, rot: 0 };
 
   // Input flags
   const keys = { left: false, right: false, shift: false };
   const btnHold = { left: false, right: false };
-  let dragging = false;
-  let dragLastAngle = 0;
-  let activeDial = 1; // 1..5 micrometer selection
+  let draggingDial = false;
+  let dragLastX = 0;
+  let lastTickVal = -1;
 
-  function updateStartLabel() {
-    if (mode === "title") {
+  function cloneLevel(index) {
+    const src = LEVELS[index];
+    return {
+      name: src.name,
+      tolerance: src.tolerance,
+      start: { ...src.start },
+      exit: { ...src.exit },
+      platforms: src.platforms.map((p) => ({ ...p })),
+      bridges: src.bridges.map((b) => ({ ...b, value: b.start })),
+      barriers: src.barriers.map((br) => ({ ...br, open: true })),
+      hoppers: src.hoppers.map((h) => ({ ...h }))
+    };
+  }
+
+  function resetMarble() {
+    marble.x = activeLevel.start.x;
+    marble.y = activeLevel.start.y;
+    marble.vx = 0;
+    marble.vy = 0;
+    marble.grounded = false;
+    marble.rot = 0;
+  }
+
+  function loadLevel(index, nextState = "ready") {
+    levelIndex = (index + LEVELS.length) % LEVELS.length;
+    activeLevel = cloneLevel(levelIndex);
+    selectedDial = 0;
+    failReason = "";
+    resetMarble();
+    state = nextState;
+    syncButtons();
+  }
+
+  function syncButtons() {
+    if (state === "menu") {
       btnRelease.textContent = "Play";
       btnPause.textContent = "Pause";
-    } else if (mode === "paused") {
+    } else if (state === "paused") {
       btnRelease.textContent = "Release marble";
       btnPause.textContent = "Resume";
+    } else if (state === "complete") {
+      btnRelease.textContent = levelIndex < LEVELS.length - 1 ? "Next Level" : "Play Again";
+      btnPause.textContent = "Pause";
     } else {
       btnRelease.textContent = "Release marble";
       btnPause.textContent = "Pause";
     }
   }
 
-  function resetState(startImmediately = false) {
-    score = 0;
-    lives = 3;
-    combo = 0;
-    maxCombo = 0;
-    hits = 0;
-    attempts = 0;
-    wave = 1;
-    harvested = 0;
-    pods = [];
-    particles = [];
-    popups = [];
-    spawnTimer = 0.65;
-    pulseWave = 0;
-    shake = 0;
-    dialAngle = -Math.PI / 2;
-    dialTarget = -Math.PI / 2;
-    mode = startImmediately ? "playing" : "title";
-    updateStartLabel();
+  function isBridgeCalibrated(b) {
+    return Math.abs(b.value - b.target) <= activeLevel.tolerance;
   }
 
-  function startOrTogglePause() {
-    ensureAudio();
-    if (mode === "title" || mode === "gameover") {
-      resetState(true);
-    } else if (mode === "playing") {
-      mode = "paused";
-    } else if (mode === "paused") {
-      mode = "playing";
-    }
-    updateStartLabel();
+  function allBridgesCalibrated() {
+    return activeLevel.bridges.every(isBridgeCalibrated);
   }
 
-  function spawnPod() {
-    const angle = Math.random() * TAU;
-    const isChaff = wave >= 2 && Math.random() < Math.min(0.24, 0.1 + wave * 0.025);
-    const isGolden = !isChaff && Math.random() < 0.16;
-    const baseSpeed = 42 + wave * 5.5;
-    const speed = isGolden ? baseSpeed * 1.15 : isChaff ? baseSpeed * 0.92 : baseSpeed;
-    pods.push({
-      angle,
-      dist: OUTER_R + 34,
-      speed,
-      type: isChaff ? "chaff" : isGolden ? "golden" : "grain",
-      size: isGolden ? 10 : isChaff ? 9 : 8.5,
-      wobble: Math.random() * TAU
-    });
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
   }
 
-  function spawnSparks(x, y, color, count = 14) {
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * TAU;
-      const spd = 45 + Math.random() * 145;
-      particles.push({
-        x,
-        y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        life: 0.45 + Math.random() * 0.35,
-        maxLife: 0.8,
-        r: 1.8 + Math.random() * 2.4,
-        color
-      });
-    }
-  }
-
-  function addPopup(text, x, y, color) {
-    popups.push({ text, x, y, color, life: 0.85, maxLife: 0.85 });
-  }
-
-  function damage(reason, x = CX, y = CY) {
-    lives -= 1;
-    combo = 0;
-    shake = 10;
-    playMiss();
-    addPopup(reason, x, y - 16, "#ff6b81");
-    spawnSparks(x, y, "#ff6b81", 16);
-    if (lives <= 0) {
-      lives = 0;
-      mode = "gameover";
-      if (score > bestScore) {
-        bestScore = score;
-        saveBest(bestScore);
-      }
-      updateStartLabel();
-    }
-  }
-
-  function triggerPulse() {
-    ensureAudio();
-    if (mode !== "playing") {
-      if (mode === "title" || mode === "gameover") {
-        resetState(true);
-      }
-      return;
-    }
-
-    pulseWave = 1;
-    attempts += 1;
-
-    const beamTol = 0.27; // radians (~15.5 deg)
-    let bestIdx = -1;
-    let bestScoreDist = Infinity;
-
-    for (let i = 0; i < pods.length; i++) {
-      const p = pods[i];
-      if (p.dist > OUTER_R + 18) continue;
-      const ad = Math.abs(angleDiff(p.angle, dialAngle));
-      if (ad <= beamTol) {
-        // Prefer closest to inner measurement ring
-        const rank = Math.abs(p.dist - RING_R) + ad * 90;
-        if (rank < bestScoreDist) {
-          bestScoreDist = rank;
-          bestIdx = i;
-        }
-      }
-    }
-
-    if (bestIdx === -1) {
-      combo = 0;
+  function adjustSelectedDial(delta) {
+    if (!activeLevel || (state !== "ready" && state !== "rolling")) return;
+    const b = activeLevel.bridges[selectedDial];
+    if (!b) return;
+    b.value = clamp(b.value + delta, 0, 100);
+    const step = Math.round(b.value / 4);
+    if (step !== lastTickVal) {
+      lastTickVal = step;
       playTick();
-      addPopup("EMPTY", CX + Math.cos(dialAngle) * RING_R, CY + Math.sin(dialAngle) * RING_R, "#b8b0d8");
-      return;
     }
+  }
 
-    const pod = pods[bestIdx];
-    const px = CX + Math.cos(pod.angle) * pod.dist;
-    const py = CY + Math.sin(pod.angle) * pod.dist;
-    pods.splice(bestIdx, 1);
-
-    if (pod.type === "chaff") {
-      damage("CHAFF!", px, py);
-      return;
+  function handlePrimaryAction() {
+    ensureAudio();
+    if (state === "menu") {
+      loadLevel(0, "ready");
+    } else if (state === "ready") {
+      state = "rolling";
+      marble.vx = ROLL_SPEED;
+      playRelease();
+      syncButtons();
+    } else if (state === "paused") {
+      state = prevState;
+      syncButtons();
+    } else if (state === "failed") {
+      loadLevel(levelIndex, "ready");
+    } else if (state === "complete") {
+      if (levelIndex < LEVELS.length - 1) loadLevel(levelIndex + 1, "ready");
+      else loadLevel(0, "ready");
     }
+  }
 
-    hits += 1;
-    harvested += 1;
-    combo += 1;
-    if (combo > maxCombo) maxCombo = combo;
-
-    const ad = Math.abs(angleDiff(pod.angle, dialAngle));
-    const ringBonus = Math.abs(pod.dist - RING_R) < 28;
-    const perfect = ad < 0.11 && ringBonus;
-    const basePts = pod.type === "golden" ? 200 : 100;
-    const mult = Math.min(5, 1 + Math.floor((combo - 1) / 3));
-    const gained = Math.round(basePts * (perfect ? 1.5 : 1) * mult);
-    score += gained;
-    if (score > bestScore) {
-      bestScore = score;
-      saveBest(bestScore);
+  function togglePause() {
+    if (state === "ready" || state === "rolling") {
+      prevState = state;
+      state = "paused";
+      syncButtons();
+    } else if (state === "paused") {
+      state = prevState;
+      syncButtons();
     }
-
-    const newWave = 1 + Math.floor(harvested / 7);
-    if (newWave > wave) {
-      wave = newWave;
-      addPopup(`WAVE ${wave}`, CX, CY - RING_R - 26, "#5ce1e6");
-    }
-
-    playHit(perfect);
-    spawnSparks(px, py, pod.type === "golden" ? "#ffe07d" : "#f5b942", perfect ? 20 : 12);
-    addPopup(
-      perfect ? `+${gained} PERFECT` : `+${gained}`,
-      px,
-      py - 10,
-      perfect ? "#5ce1e6" : "#ffcf66"
-    );
   }
 
   // --- Controls ---
-  btnRelease.addEventListener("click", triggerPulse);
-  btnPause.addEventListener("click", () => {
-    if (mode === "playing" || mode === "paused") startOrTogglePause();
-  });
-  btnNextDial.addEventListener("click", () => {
-    ensureAudio();
-    activeDial = (activeDial % 5) + 1;
-    playTick();
-    addPopup(`DIAL ${activeDial}`, CX, CY - RING_R - 18, "#5ce1e6");
-  });
+  btnRelease.addEventListener("click", handlePrimaryAction);
+  btnPause.addEventListener("click", togglePause);
   btnRestart.addEventListener("click", () => {
     ensureAudio();
-    resetState(true);
+    loadLevel(levelIndex, "ready");
   });
   btnMenu.addEventListener("click", () => {
     ensureAudio();
-    resetState(false);
+    loadLevel(levelIndex, "menu");
   });
-
+  btnNextDial.addEventListener("click", () => {
+    ensureAudio();
+    if (!activeLevel) return;
+    selectedDial = (selectedDial + 1) % activeLevel.bridges.length;
+    playTick();
+  });
   btnMute.addEventListener("click", () => {
     muted = !muted;
     btnMute.textContent = muted ? "Sound: Off" : "Sound: On";
     btnMute.setAttribute("aria-pressed", String(muted));
   });
 
-  function bindHoldButton(el, dir) {
-    const on = (e) => {
+  function bindHold(el, dir) {
+    const down = (e) => {
       e.preventDefault();
       ensureAudio();
       btnHold[dir] = true;
     };
-    const off = () => {
-      btnHold[dir] = false;
-    };
-    el.addEventListener("pointerdown", on);
-    el.addEventListener("pointerup", off);
-    el.addEventListener("pointerleave", off);
-    el.addEventListener("pointercancel", off);
+    const up = () => { btnHold[dir] = false; };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointerleave", up);
+    el.addEventListener("pointercancel", up);
   }
-  bindHoldButton(btnDialLeft, "left");
-  bindHoldButton(btnDialRight, "right");
+  bindHold(btnDialLeft, "left");
+  bindHold(btnDialRight, "right");
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Shift") keys.shift = true;
@@ -385,32 +335,34 @@
       keys.right = true;
       e.preventDefault();
     } else if (e.code === "ArrowUp") {
-      activeDial = activeDial === 1 ? 5 : activeDial - 1;
-      playTick();
+      if (activeLevel) {
+        selectedDial = (selectedDial - 1 + activeLevel.bridges.length) % activeLevel.bridges.length;
+        playTick();
+      }
       e.preventDefault();
     } else if (e.code === "ArrowDown") {
-      activeDial = (activeDial % 5) + 1;
-      playTick();
+      if (activeLevel) {
+        selectedDial = (selectedDial + 1) % activeLevel.bridges.length;
+        playTick();
+      }
       e.preventDefault();
     } else if (/^Digit[1-5]$/.test(e.code)) {
-      activeDial = Number(e.code.slice(5));
-      playTick();
+      const idx = Number(e.code.slice(5)) - 1;
+      if (activeLevel && idx < activeLevel.bridges.length) {
+        selectedDial = idx;
+        playTick();
+      }
     } else if (e.code === "Space" || e.code === "Enter") {
       e.preventDefault();
-      if (mode === "paused") {
-        mode = "playing";
-        updateStartLabel();
-      } else {
-        triggerPulse();
-      }
+      handlePrimaryAction();
     } else if (e.code === "KeyP") {
-      if (mode === "playing" || mode === "paused") startOrTogglePause();
+      togglePause();
     } else if (e.code === "KeyM") {
       btnMute.click();
     } else if (e.code === "KeyR") {
-      resetState(true);
+      loadLevel(levelIndex, "ready");
     } else if (e.code === "Escape") {
-      resetState(false);
+      loadLevel(levelIndex, "menu");
     }
   });
 
@@ -420,134 +372,172 @@
     if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
   });
 
-  function pointerToCanvas(e) {
-    const rect = canvas.getBoundingClientRect();
+  function pointerPos(e) {
+    const r = canvas.getBoundingClientRect();
     return {
-      x: ((e.clientX - rect.left) / rect.width) * W,
-      y: ((e.clientY - rect.top) / rect.height) * H
+      x: ((e.clientX - r.left) / r.width) * W,
+      y: ((e.clientY - r.top) / r.height) * H
     };
   }
 
   canvas.addEventListener("pointerdown", (e) => {
     ensureAudio();
-    const pt = pointerToCanvas(e);
-    const dx = pt.x - CX;
-    const dy = pt.y - CY;
-    const dist = Math.hypot(dx, dy);
+    const pt = pointerPos(e);
 
-    if (mode === "title" || mode === "gameover") {
-      resetState(true);
+    if (state === "menu" || state === "complete" || state === "failed") {
+      handlePrimaryAction();
       return;
     }
 
-    if (dist <= CORE_R + 10) {
-      triggerPulse();
-      return;
+    // Tap a dial panel to select & drag it
+    for (let i = 0; i < dialRects.length; i++) {
+      const d = dialRects[i];
+      if (pt.x >= d.x && pt.x <= d.x + d.w && pt.y >= d.y && pt.y <= d.y + d.h) {
+        selectedDial = i;
+        draggingDial = true;
+        dragLastX = pt.x;
+        canvas.setPointerCapture?.(e.pointerId);
+        playTick();
+        return;
+      }
     }
 
-    dragging = true;
-    dragLastAngle = Math.atan2(dy, dx);
+    // Drag anywhere on the upper canvas to fine-tune the selected dial
+    draggingDial = true;
+    dragLastX = pt.x;
     canvas.setPointerCapture?.(e.pointerId);
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    const pt = pointerToCanvas(e);
-    const a = Math.atan2(pt.y - CY, pt.x - CX);
-    const delta = angleDiff(a, dragLastAngle);
-    dragLastAngle = a;
-    dialTarget += delta;
+    if (!draggingDial) return;
+    const pt = pointerPos(e);
+    const dx = pt.x - dragLastX;
+    dragLastX = pt.x;
+    const scale = keys.shift ? 0.14 : 0.42;
+    adjustSelectedDial(dx * scale);
   });
 
-  canvas.addEventListener("pointerup", () => {
-    dragging = false;
-  });
-  canvas.addEventListener("pointercancel", () => {
-    dragging = false;
-  });
+  canvas.addEventListener("pointerup", () => { draggingDial = false; });
+  canvas.addEventListener("pointercancel", () => { draggingDial = false; });
 
   canvas.addEventListener(
     "wheel",
     (e) => {
       e.preventDefault();
-      dialTarget += Math.sign(e.deltaY) * 0.16;
+      const step = keys.shift ? 1.5 : 4.5;
+      adjustSelectedDial(Math.sign(e.deltaY) * -step);
     },
     { passive: false }
   );
 
-  // --- Update Loop ---
+  // --- Update (delta-time loop) ---
   function update(dt) {
     time += dt;
 
-    // Dial rotation (Shift = Fine)
-    const turnSpeed = keys.shift ? 0.95 : 2.85;
-    if (keys.left || btnHold.left) dialTarget -= turnSpeed * dt;
-    if (keys.right || btnHold.right) dialTarget += turnSpeed * dt;
+    if (!activeLevel) return;
 
-    // Subtle idle sweep on title screen
-    if (mode === "title") {
-      dialTarget += 0.28 * dt;
+    // Dial turning via keys / hold buttons
+    if (state === "ready" || state === "rolling") {
+      const rate = keys.shift ? 14 : 46;
+      if (keys.left || btnHold.left) adjustSelectedDial(-rate * dt);
+      if (keys.right || btnHold.right) adjustSelectedDial(rate * dt);
     }
 
-    dialAngle += (dialTarget - dialAngle) * Math.min(1, dt * 16);
+    if (state === "paused") return;
 
-    const tickSector = Math.floor(dialAngle / (TAU / 24));
-    if (tickSector !== lastTickSector) {
-      lastTickSector = tickSector;
-      if (mode === "playing") playTick();
+    // Update phase barriers (open ~half the cycle when phase light is green)
+    for (const br of activeLevel.barriers) {
+      const cycle = ((time + br.phase) % br.period) / br.period;
+      br.open = cycle < 0.52;
     }
 
-    if (pulseWave > 0) pulseWave = Math.max(0, pulseWave - dt * 2.8);
-    if (shake > 0) shake = Math.max(0, shake - dt * 32);
+    // Update hoppers
+    for (const h of activeLevel.hoppers) {
+      h.x += h.speed * h.dir * dt;
+      if (h.x > h.maxX) { h.x = h.maxX; h.dir = -1; }
+      if (h.x < h.minX) { h.x = h.minX; h.dir = 1; }
+    }
 
-    // Particles
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        particles.splice(i, 1);
-        continue;
+    if (state !== "rolling") return;
+
+    // Marble movement
+    marble.vx = ROLL_SPEED;
+    marble.x += marble.vx * dt;
+    marble.rot += (marble.vx / MARBLE_R) * dt;
+    marble.vy += GRAVITY * dt;
+    marble.y += marble.vy * dt;
+    marble.grounded = false;
+
+    // Collide with solid platforms
+    for (const p of activeLevel.platforms) {
+      if (
+        marble.x >= p.x - 4 &&
+        marble.x <= p.x + p.w + 4 &&
+        marble.vy >= 0 &&
+        marble.y + MARBLE_R >= p.y &&
+        marble.y + MARBLE_R <= p.y + 22
+      ) {
+        marble.y = p.y - MARBLE_R;
+        marble.vy = 0;
+        marble.grounded = true;
       }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= 0.96;
-      p.vy *= 0.96;
     }
 
-    // Popups
-    for (let i = popups.length - 1; i >= 0; i--) {
-      const pop = popups[i];
-      pop.life -= dt;
-      pop.y -= 28 * dt;
-      if (pop.life <= 0) popups.splice(i, 1);
+    // Collide with bridges only if calibrated within tolerance
+    for (const b of activeLevel.bridges) {
+      if (!isBridgeCalibrated(b)) continue;
+      if (
+        marble.x >= b.x - 2 &&
+        marble.x <= b.x + b.w + 2 &&
+        marble.vy >= 0 &&
+        marble.y + MARBLE_R >= b.y &&
+        marble.y + MARBLE_R <= b.y + 22
+      ) {
+        marble.y = b.y - MARBLE_R;
+        marble.vy = 0;
+        marble.grounded = true;
+      }
     }
 
-    if (mode !== "playing") return;
-
-    // Spawn pods
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-      spawnPod();
-      spawnTimer = Math.max(0.75, 1.85 - wave * 0.11) + Math.random() * 0.35;
-    }
-
-    // Update pods
-    for (let i = pods.length - 1; i >= 0; i--) {
-      const pod = pods[i];
-      pod.dist -= pod.speed * dt;
-      if (pod.dist <= CORE_R + 4) {
-        const px = CX + Math.cos(pod.angle) * CORE_R;
-        const py = CY + Math.sin(pod.angle) * CORE_R;
-        pods.splice(i, 1);
-        if (pod.type === "chaff") {
-          // Safely letting chaff pass gives a tiny bonus
-          score += 20;
-          addPopup("AVOIDED +20", px, py - 12, "#5ce1e6");
-        } else {
-          damage("MISSED", px, py);
+    // Check barriers (pass only when phase light matches / open)
+    for (const br of activeLevel.barriers) {
+      if (!br.open && Math.abs(marble.x - br.x) < MARBLE_R + 6) {
+        if (marble.y >= br.y && marble.y <= br.y + br.h) {
+          fail("PHASE BARRIER HIT");
+          return;
         }
       }
     }
+
+    // Check hoppers
+    for (const h of activeLevel.hoppers) {
+      const bobY = h.y - Math.abs(Math.sin(time * 4.5 + h.bobPhase)) * 18;
+      if (Math.hypot(marble.x - h.x, marble.y - bobY) < MARBLE_R + h.r - 2) {
+        fail("HIT A HOPPER");
+        return;
+      }
+    }
+
+    // Fell off an uncalibrated bridge
+    if (marble.y - MARBLE_R > PANEL_Y + 6) {
+      fail("BRIDGE UNCALIBRATED");
+      return;
+    }
+
+    // Reached exit
+    const ex = activeLevel.exit;
+    if (Math.hypot(marble.x - ex.x, marble.y - ex.y) <= ex.r + MARBLE_R * 0.5) {
+      state = "complete";
+      playComplete();
+      syncButtons();
+    }
+  }
+
+  function fail(reason) {
+    failReason = reason;
+    state = "failed";
+    playFail();
+    syncButtons();
   }
 
   // --- Rendering ---
@@ -592,7 +582,6 @@
     ctx.arc(px, py, pr, 0, TAU);
     ctx.fill();
 
-    // Subtle planet ring
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(-0.24);
@@ -613,18 +602,15 @@
       ctx.fillStyle = bodyGrad;
       ctx.fillRect(col.x, col.top, col.w, h);
 
-      // Rounded dome cap
       ctx.fillStyle = "#121530";
       ctx.beginPath();
       ctx.ellipse(col.x + col.w / 2, col.top, col.w / 2, 11, 0, Math.PI, TAU);
       ctx.fill();
 
-      // Side contour lines
       ctx.strokeStyle = "rgba(130, 120, 210, 0.18)";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(col.x + 0.5, col.top, col.w - 1, h);
 
-      // Structural rings around silo column
       for (let r = 1; r <= col.rings; r++) {
         const ry = col.top + (h / (col.rings + 1)) * r;
         ctx.fillStyle = "#0a0d22";
@@ -633,18 +619,155 @@
         ctx.fillRect(col.x - 4, ry - 1, col.w + 8, 2);
       }
 
-      // Small top beacon light
       ctx.fillStyle = "rgba(255, 168, 92, 0.75)";
       ctx.beginPath();
       ctx.arc(col.x + col.w / 2, col.top - 11, 2.2, 0, TAU);
       ctx.fill();
     }
 
-    // Horizon divider line above bottom dial panel
+    // Horizon divider above dial panels
     ctx.fillStyle = "#090c1f";
     ctx.fillRect(0, PANEL_Y - 2, W, 4);
     ctx.fillStyle = "rgba(168, 139, 250, 0.35)";
     ctx.fillRect(0, PANEL_Y - 1, W, 1.5);
+  }
+
+  function drawWorld() {
+    if (!activeLevel) return;
+
+    // Platforms
+    for (const p of activeLevel.platforms) {
+      ctx.fillStyle = "#2b2559";
+      ctx.strokeStyle = "rgba(196, 175, 255, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, 5);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Bridges (tilt/offset visually until calibrated)
+    activeLevel.bridges.forEach((b, i) => {
+      const ok = isBridgeCalibrated(b);
+      const selected = i === selectedDial;
+      const diff = (b.value - b.target) / 100; // -1..1
+      const tilt = diff * 0.45;
+      const cx = b.x + b.w / 2;
+
+      ctx.save();
+      ctx.translate(cx, b.y + 6);
+      ctx.rotate(ok ? 0 : tilt);
+      ctx.fillStyle = ok ? "rgba(92, 225, 230, 0.85)" : "rgba(245, 185, 66, 0.52)";
+      ctx.strokeStyle = selected ? "#ffffff" : ok ? "#a6f6f9" : "#ffcf66";
+      ctx.lineWidth = selected ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-b.w / 2, -6, b.w, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Label above bridge
+      ctx.fillStyle = ok ? "#5ce1e6" : selected ? "#ffcf66" : "#b8b0d8";
+      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.fillText(ok ? `✓ ${b.label}` : b.label, cx, b.y + 34);
+    });
+
+    // Phase Barriers
+    for (const br of activeLevel.barriers) {
+      // Top phase light beacon
+      ctx.fillStyle = br.open ? "#5ce1e6" : "#ff6b81";
+      ctx.shadowColor = br.open ? "rgba(92,225,230,0.8)" : "rgba(255,107,129,0.8)";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(br.x, br.y - 8, 7, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Beam
+      if (br.open) {
+        ctx.strokeStyle = "rgba(92, 225, 230, 0.25)";
+        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 2;
+      } else {
+        ctx.strokeStyle = "#ff6b81";
+        ctx.setLineDash([]);
+        ctx.lineWidth = 5;
+      }
+      ctx.beginPath();
+      ctx.moveTo(br.x, br.y);
+      ctx.lineTo(br.x, br.y + br.h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Hoppers
+    for (const h of activeLevel.hoppers) {
+      const bobY = h.y - Math.abs(Math.sin(time * 4.5 + h.bobPhase)) * 18;
+      ctx.fillStyle = "#ff6b81";
+      ctx.shadowColor = "rgba(255,107,129,0.65)";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(h.x, bobY, h.r, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#161028";
+      ctx.beginPath();
+      ctx.arc(h.x - 3, bobY - 2, 2, 0, TAU);
+      ctx.arc(h.x + 3, bobY - 2, 2, 0, TAU);
+      ctx.fill();
+    }
+
+    // Exit portal
+    const ex = activeLevel.exit;
+    ctx.strokeStyle = "#5ce1e6";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.r, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(92, 225, 230, 0.2)";
+    ctx.fill();
+    ctx.fillStyle = "#e5faff";
+    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("EXIT", ex.x, ex.y);
+
+    // Marble
+    ctx.save();
+    ctx.translate(marble.x, marble.y);
+    ctx.rotate(marble.rot);
+    const mGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, MARBLE_R);
+    mGrad.addColorStop(0, "#fff4c7");
+    mGrad.addColorStop(0.55, "#f5b942");
+    mGrad.addColorStop(1, "#a66214");
+    ctx.fillStyle = mGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, MARBLE_R, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.5)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-5, 0);
+    ctx.lineTo(5, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Top-left level HUD
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(`${activeLevel.name}  ·  ${state.toUpperCase()}`, 22, 16);
+    ctx.fillStyle = allBridgesCalibrated() ? "#5ce1e6" : "#b8b0d8";
+    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(
+      allBridgesCalibrated()
+        ? "ALL BRIDGES CALIBRATED — PRESS SPACE TO RELEASE"
+        : `TOLERANCE ±${activeLevel.tolerance}  ·  LEVEL ${levelIndex + 1}/${LEVELS.length}`,
+      22,
+      38
+    );
   }
 
   function drawDialPanels() {
@@ -655,377 +778,154 @@
     ctx.fillStyle = deckGrad;
     ctx.fillRect(0, PANEL_Y, W, panelH);
 
-    const gap = 16;
-    const padX = 24;
-    const padY = 16;
-    const panelW = (W - padX * 2 - gap * 2) / 3;
-    const h = panelH - padY * 2;
-    const deg = Math.round(((normAngle(dialAngle + Math.PI / 2)) * 180) / Math.PI) % 360;
-    const acc = attempts > 0 ? Math.round((hits / attempts) * 100) : 100;
+    dialRects = [];
+    if (!activeLevel) return;
 
-    // Helper for rounded panel card
-    function drawCard(x, y, w, ch, title) {
-      ctx.fillStyle = "rgba(22, 18, 52, 0.88)";
-      ctx.strokeStyle = "rgba(168, 139, 250, 0.28)";
-      ctx.lineWidth = 1.5;
+    const count = activeLevel.bridges.length;
+    const gap = 14;
+    const padX = 22;
+    const padY = 16;
+    const cardW = (W - padX * 2 - gap * (count - 1)) / count;
+    const cardH = panelH - padY * 2;
+
+    activeLevel.bridges.forEach((b, i) => {
+      const x = padX + i * (cardW + gap);
+      const y = PANEL_Y + padY;
+      dialRects.push({ x, y, w: cardW, h: cardH });
+
+      const selected = i === selectedDial;
+      const ok = isBridgeCalibrated(b);
+
+      ctx.fillStyle = selected ? "rgba(40, 32, 86, 0.96)" : "rgba(22, 18, 52, 0.86)";
+      ctx.strokeStyle = ok
+        ? "#5ce1e6"
+        : selected
+          ? "#ffcf66"
+          : "rgba(168, 139, 250, 0.28)";
+      ctx.lineWidth = selected ? 2.5 : 1.5;
       ctx.beginPath();
-      ctx.roundRect(x, y, w, ch, 12);
+      ctx.roundRect(x, y, cardW, cardH, 12);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#b8b0d8";
-      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      // Header
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(title, x + 14, y + 12);
-    }
+      ctx.fillStyle = selected ? "#ffffff" : "#b8b0d8";
+      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(`${i + 1}. ${b.label}`, x + 12, y + 10);
 
-    // Left panel: Azimuth / Dial readout bar
-    const x1 = padX;
-    drawCard(x1, PANEL_Y + padY, panelW, h, "AZIMUTH DIAL");
-    ctx.fillStyle = "#ffcf66";
-    ctx.font = '700 30px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText(`${String(deg).padStart(3, "0")}°`, x1 + 14, PANEL_Y + padY + 34);
+      // Value vs Target
+      ctx.textAlign = "right";
+      ctx.fillStyle = ok ? "#5ce1e6" : "#ffcf66";
+      ctx.fillText(`${Math.round(b.value)}/${b.target}`, x + cardW - 12, y + 10);
 
-    // Linear scale bar
-    const barX = x1 + 14;
-    const barY = PANEL_Y + padY + h - 38;
-    const barW = panelW - 28;
-    ctx.fillStyle = "rgba(255,255,255,0.08)";
-    ctx.fillRect(barX, barY, barW, 8);
-    const markerX = barX + (deg / 360) * barW;
-    ctx.fillStyle = "#f5b942";
-    ctx.fillRect(markerX - 3, barY - 4, 6, 16);
+      // Rotary micrometer knob
+      const kx = x + cardW / 2;
+      const ky = y + cardH / 2 + 12;
+      const kr = Math.min(40, cardH * 0.3, cardW * 0.26);
+      const startA = Math.PI * 0.75;
+      const sweep = Math.PI * 1.5;
+      const valA = startA + (b.value / 100) * sweep;
+      const tgtA = startA + (b.target / 100) * sweep;
 
-    ctx.fillStyle = "#8f88b8";
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText("0°", barX, barY + 16);
-    ctx.textAlign = "right";
-    ctx.fillText("360°", barX + barW, barY + 16);
-
-    // Center panel: Mini calibrated rotary dial mirror
-    const x2 = padX + panelW + gap;
-    drawCard(x2, PANEL_Y + padY, panelW, h, "MICROMETER KNOB");
-    const kx = x2 + panelW / 2;
-    const ky = PANEL_Y + padY + h / 2 + 8;
-    const kr = Math.min(44, h * 0.32);
-
-    ctx.fillStyle = "#1c1642";
-    ctx.strokeStyle = "rgba(245, 185, 66, 0.55)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(kx, ky, kr, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU;
-      ctx.strokeStyle = i % 4 === 0 ? "rgba(245,185,66,0.75)" : "rgba(184,176,216,0.35)";
-      ctx.lineWidth = i % 4 === 0 ? 2 : 1;
+      // Track arc
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(kx + Math.cos(a) * (kr - 7), ky + Math.sin(a) * (kr - 7));
-      ctx.lineTo(kx + Math.cos(a) * kr, ky + Math.sin(a) * kr);
+      ctx.arc(kx, ky, kr, startA, startA + sweep);
       ctx.stroke();
-    }
 
-    ctx.strokeStyle = "#5ce1e6";
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(kx, ky);
-    ctx.lineTo(kx + Math.cos(dialAngle) * (kr - 8), ky + Math.sin(dialAngle) * (kr - 8));
-    ctx.stroke();
-
-    // Right panel: Telemetry / Status
-    const x3 = padX + (panelW + gap) * 2;
-    drawCard(x3, PANEL_Y + padY, panelW, h, "TELEMETRY");
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#ffffff";
-    ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText(`ACC  ${acc}%`, x3 + 14, PANEL_Y + padY + 38);
-    ctx.fillStyle = "#5ce1e6";
-    ctx.fillText(`WAVE ${wave}`, x3 + 14, PANEL_Y + padY + 66);
-    ctx.fillStyle = combo >= 2 ? "#ffcf66" : "#b8b0d8";
-    ctx.fillText(`COMBO ${combo}x`, x3 + 14, PANEL_Y + padY + 94);
-  }
-
-  function drawMicrometer() {
-    // Outer ring glow
-    ctx.save();
-    ctx.translate(CX, CY);
-
-    // Measurement aperture cone
-    const coneHalf = 0.27;
-    const coneGrad = ctx.createRadialGradient(0, 0, CORE_R, 0, 0, OUTER_R);
-    coneGrad.addColorStop(0, "rgba(245, 185, 66, 0.22)");
-    coneGrad.addColorStop(0.65, "rgba(245, 185, 66, 0.09)");
-    coneGrad.addColorStop(1, "rgba(245, 185, 66, 0)");
-    ctx.fillStyle = coneGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, OUTER_R + 12, dialAngle - coneHalf, dialAngle + coneHalf);
-    ctx.closePath();
-    ctx.fill();
-
-    // Inner & outer concentric rings
-    ctx.strokeStyle = "rgba(168, 139, 250, 0.28)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, OUTER_R, 0, TAU);
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(92, 225, 230, 0.35)";
-    ctx.setLineDash([6, 8]);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, RING_R, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Vernier dial ticks (72 fine, 24 medium, 12 major)
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * TAU;
-      const major = i % 6 === 0;
-      const med = i % 3 === 0;
-      const r0 = major ? OUTER_R - 18 : med ? OUTER_R - 12 : OUTER_R - 7;
-      ctx.strokeStyle = major
-        ? "rgba(245, 185, 66, 0.72)"
-        : med
-          ? "rgba(196, 175, 255, 0.4)"
-          : "rgba(196, 175, 255, 0.2)";
-      ctx.lineWidth = major ? 2 : 1;
+      // Target marker
+      ctx.strokeStyle = "#5ce1e6";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-      ctx.lineTo(Math.cos(a) * OUTER_R, Math.sin(a) * OUTER_R);
+      ctx.moveTo(kx + Math.cos(tgtA) * (kr - 9), ky + Math.sin(tgtA) * (kr - 9));
+      ctx.lineTo(kx + Math.cos(tgtA) * (kr + 7), ky + Math.sin(tgtA) * (kr + 7));
       ctx.stroke();
-    }
 
-    // Active reticle arc on RING_R
-    ctx.strokeStyle = "#f5b942";
-    ctx.lineWidth = 4.5;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.arc(0, 0, RING_R, dialAngle - coneHalf, dialAngle + coneHalf);
-    ctx.stroke();
-
-    // Pointer needle on outer dial
-    ctx.strokeStyle = "#ffcf66";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(dialAngle) * (OUTER_R - 26), Math.sin(dialAngle) * (OUTER_R - 26));
-    ctx.lineTo(Math.cos(dialAngle) * (OUTER_R + 10), Math.sin(dialAngle) * (OUTER_R + 10));
-    ctx.stroke();
-
-    // Pulse shockwave
-    if (pulseWave > 0) {
-      const pr = CORE_R + (1 - pulseWave) * (OUTER_R - CORE_R + 12);
-      ctx.strokeStyle = `rgba(92, 225, 230, ${pulseWave * 0.75})`;
-      ctx.lineWidth = 3.5;
+      // Needle
+      ctx.strokeStyle = ok ? "#5ce1e6" : "#f5b942";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, pr, dialAngle - coneHalf - 0.1, dialAngle + coneHalf + 0.1);
+      ctx.moveTo(kx, ky);
+      ctx.lineTo(kx + Math.cos(valA) * (kr - 2), ky + Math.sin(valA) * (kr - 2));
       ctx.stroke();
-    }
 
-    // Core dial hub
-    const coreGrad = ctx.createRadialGradient(-10, -10, 4, 0, 0, CORE_R);
-    coreGrad.addColorStop(0, "#3a2e78");
-    coreGrad.addColorStop(1, "#161133");
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, CORE_R, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(245, 185, 66, 0.75)";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Degree readout inside hub
-    const deg = Math.round(((normAngle(dialAngle + Math.PI / 2)) * 180) / Math.PI) % 360;
-    ctx.fillStyle = "#ffffff";
-    ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`${String(deg).padStart(3, "0")}°`, 0, -2);
-    ctx.fillStyle = "#b8b0d8";
-    ctx.font = '600 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText("PULSE", 0, 14);
-
-    ctx.restore();
-  }
-
-  function drawPods() {
-    for (const p of pods) {
-      const x = CX + Math.cos(p.angle) * p.dist;
-      const y = CY + Math.sin(p.angle) * p.dist;
-      const aligned = Math.abs(angleDiff(p.angle, dialAngle)) <= 0.27;
-
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(p.angle);
-
-      if (p.type === "chaff") {
-        ctx.fillStyle = "#ff6b81";
-        ctx.shadowColor = "rgba(255, 107, 129, 0.65)";
-        ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.moveTo(p.size + 2, 0);
-        ctx.lineTo(-p.size, -p.size * 0.75);
-        ctx.lineTo(-p.size * 0.4, 0);
-        ctx.lineTo(-p.size, p.size * 0.75);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        const isGolden = p.type === "golden";
-        ctx.fillStyle = isGolden ? "#ffe47a" : "#f5b942";
-        ctx.shadowColor = aligned
-          ? "rgba(92, 225, 230, 0.9)"
-          : isGolden
-            ? "rgba(255, 224, 125, 0.85)"
-            : "rgba(245, 185, 66, 0.6)";
-        ctx.shadowBlur = aligned ? 18 : 10;
-
-        // Grain pod oval
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.72, 0, 0, TAU);
-        ctx.fill();
-
-        if (aligned) {
-          ctx.shadowBlur = 0;
-          ctx.strokeStyle = "#5ce1e6";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, p.size + 6, 0, TAU);
-          ctx.stroke();
-        }
-      }
-
-      ctx.restore();
-    }
-  }
-
-  function drawParticlesAndPopups() {
-    for (const p of particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
+      // Hub
+      ctx.fillStyle = "#141030";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, TAU);
+      ctx.arc(kx, ky, 5, 0, TAU);
       ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    for (const pop of popups) {
-      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
-      ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function drawHUD() {
-    ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textBaseline = "top";
-
-    // Left: Score & Best
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(`SCORE ${score}`, 22, 18);
-    ctx.fillStyle = "#b8b0d8";
-    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText(`BEST ${bestScore}  ·  WAVE ${wave}`, 22, 40);
-
-    // Right: Integrity pips & Combo
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#b8b0d8";
-    ctx.fillText("INTEGRITY", W - 22, 18);
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i < lives ? "#f5b942" : "rgba(255,255,255,0.16)";
-      ctx.beginPath();
-      ctx.arc(W - 28 - i * 20, 46, 6.5, 0, TAU);
-      ctx.fill();
-    }
-
-    if (combo >= 2 && mode === "playing") {
-      ctx.fillStyle = "#5ce1e6";
-      ctx.font = '700 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(`${combo}x COMBO`, W - 22, 66);
-    }
+    });
   }
 
   function drawOverlay() {
-    if (mode === "playing") return;
+    if (state === "ready" || state === "rolling") return;
 
-    ctx.fillStyle = "rgba(8, 10, 28, 0.62)";
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(8, 10, 28, 0.58)";
+    ctx.fillRect(0, 0, W, PANEL_Y);
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    const cy = PANEL_Y / 2;
 
-    if (mode === "title") {
+    if (state === "menu") {
       ctx.fillStyle = "#ffffff";
-      ctx.font = '700 40px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText("Granary Micrometer", CX, CY - 34);
-
+      ctx.font = '700 38px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText("Granary Micrometer", W / 2, cy - 30);
       ctx.fillStyle = "#b8b0d8";
-      ctx.font = '600 16px system-ui, -apple-system, sans-serif';
-      ctx.fillText("Align the dial · Pulse to harvest grain pods", CX, CY + 10);
-
+      ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText("Calibrate every bridge dial, then release the marble", W / 2, cy + 12);
       ctx.fillStyle = "#f5b942";
       ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText("[ TAP CANVAS OR PRESS START ]", CX, CY + 54);
-    } else if (mode === "paused") {
+      ctx.fillText("[ PRESS PLAY ]", W / 2, cy + 52);
+    } else if (state === "paused") {
       ctx.fillStyle = "#ffffff";
-      ctx.font = '700 36px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText("PAUSED", CX, CY - 14);
-      ctx.fillStyle = "#b8b0d8";
-      ctx.font = '600 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText("Press Space or Resume to continue", CX, CY + 24);
-    } else if (mode === "gameover") {
-      const acc = attempts > 0 ? Math.round((hits / attempts) * 100) : 0;
-      ctx.fillStyle = "#ff6b81";
       ctx.font = '700 34px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText("CALIBRATION LOST", CX, CY - 58);
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(`SCORE ${score}   ·   BEST ${bestScore}`, CX, CY - 12);
-
+      ctx.fillText("PAUSED", W / 2, cy - 12);
       ctx.fillStyle = "#b8b0d8";
       ctx.font = '600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText(`ACCURACY ${acc}%   ·   MAX COMBO ${maxCombo}x   ·   WAVE ${wave}`, CX, CY + 24);
-
+      ctx.fillText("Press P or Resume to continue", W / 2, cy + 24);
+    } else if (state === "complete") {
+      ctx.fillStyle = "#5ce1e6";
+      ctx.font = '700 32px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(`${activeLevel.name} COMPLETE`, W / 2, cy - 18);
       ctx.fillStyle = "#f5b942";
       ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText("[ TAP CANVAS OR PRESS RESTART ]", CX, CY + 66);
+      ctx.fillText(
+        levelIndex < LEVELS.length - 1 ? "[ PRESS SPACE FOR NEXT LEVEL ]" : "[ ALL LEVELS CLEARED · PLAY AGAIN ]",
+        W / 2,
+        cy + 24
+      );
+    } else if (state === "failed") {
+      ctx.fillStyle = "#ff6b81";
+      ctx.font = '700 32px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(failReason || "RUN FAILED", W / 2, cy - 18);
+      ctx.fillStyle = "#f5b942";
+      ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText("[ PRESS SPACE OR RESTART ]", W / 2, cy + 24);
     }
   }
 
   function render() {
-    ctx.save();
-    if (shake > 0) {
-      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-    }
     drawBackground();
-    drawMicrometer();
-    drawPods();
-    drawParticlesAndPopups();
+    drawWorld();
     drawDialPanels();
-    drawHUD();
     drawOverlay();
-    ctx.restore();
   }
 
-  // --- Main Loop ---
+  // --- Delta-time Game Loop ---
   let lastTs = performance.now();
   function frame(ts) {
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
     update(dt);
     render();
     requestAnimationFrame(frame);
   }
 
-  updateStartLabel();
+  loadLevel(0, "menu");
   requestAnimationFrame(frame);
 })();

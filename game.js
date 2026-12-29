@@ -182,6 +182,8 @@
   const btnHold = { left: false, right: false };
   let draggingDial = false;
   let dragLastX = 0;
+  let dragLastTime = 0;
+  let dragPointerType = "mouse";
   let lastTickVal = -1;
 
   function cloneLevel(index) {
@@ -312,9 +314,11 @@
   });
 
   function bindHold(el, dir) {
+    const sign = dir === "left" ? -1 : 1;
     const down = (e) => {
       e.preventDefault();
       ensureAudio();
+      adjustSelectedDial(sign * (keys.shift ? 0.01 : 0.10));
       btnHold[dir] = true;
     };
     const up = () => { btnHold[dir] = false; };
@@ -329,10 +333,19 @@
   window.addEventListener("keydown", (e) => {
     if (e.key === "Shift") keys.shift = true;
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      if (!e.repeat) adjustSelectedDial(e.shiftKey ? -0.01 : -0.10);
       keys.left = true;
       e.preventDefault();
     } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+      if (!e.repeat) adjustSelectedDial(e.shiftKey ? 0.01 : 0.10);
       keys.right = true;
+      e.preventDefault();
+    } else if (e.code === "Tab") {
+      if (activeLevel) {
+        const dir = e.shiftKey ? -1 : 1;
+        selectedDial = (selectedDial + dir + activeLevel.bridges.length) % activeLevel.bridges.length;
+        playTick();
+      }
       e.preventDefault();
     } else if (e.code === "ArrowUp") {
       if (activeLevel) {
@@ -396,6 +409,8 @@
         selectedDial = i;
         draggingDial = true;
         dragLastX = pt.x;
+        dragLastTime = performance.now();
+        dragPointerType = e.pointerType || "mouse";
         canvas.setPointerCapture?.(e.pointerId);
         playTick();
         return;
@@ -405,15 +420,30 @@
     // Drag anywhere on the upper canvas to fine-tune the selected dial
     draggingDial = true;
     dragLastX = pt.x;
+    dragLastTime = performance.now();
+    dragPointerType = e.pointerType || "mouse";
     canvas.setPointerCapture?.(e.pointerId);
   });
 
   canvas.addEventListener("pointermove", (e) => {
     if (!draggingDial) return;
     const pt = pointerPos(e);
+    const now = performance.now();
     const dx = pt.x - dragLastX;
+    const dtMs = Math.max(8, now - dragLastTime);
     dragLastX = pt.x;
-    const scale = keys.shift ? 0.014 : 0.042;
+    dragLastTime = now;
+
+    let scale = keys.shift || e.shiftKey ? 0.008 : 0.036;
+    if (dragPointerType === "touch") {
+      // Slow touch drag enables fine adjustment automatically
+      const speedPxPerSec = Math.abs(dx) / (dtMs / 1000);
+      if (speedPxPerSec < 85) {
+        scale = 0.008;
+      } else if (speedPxPerSec < 180) {
+        scale = 0.018;
+      }
+    }
     adjustSelectedDial(dx * scale);
   });
 
@@ -424,7 +454,7 @@
     "wheel",
     (e) => {
       e.preventDefault();
-      const step = keys.shift ? 0.15 : 0.45;
+      const step = keys.shift || e.shiftKey ? 0.01 : 0.10;
       adjustSelectedDial(Math.sign(e.deltaY) * -step);
     },
     { passive: false }
